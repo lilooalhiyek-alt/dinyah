@@ -135,3 +135,38 @@ alter table public.dn_contacts enable row level security;
 drop policy if exists dn_contacts_self on public.dn_contacts;
 create policy dn_contacts_self on public.dn_contacts for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update on public.dn_contacts to authenticated;
+
+-- المنافسات (١٠ ديسمبر)
+create table if not exists public.dn_competitions (
+  id uuid primary key default gen_random_uuid(),
+  group_id uuid not null references public.dn_groups(id) on delete cascade,
+  title text not null,
+  period text not null check (period in ('day','week','month','year')),
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz not null,
+  members uuid[] not null default '{}',
+  criteria jsonb not null default '{"progress":true,"sessions":true,"duration":true}',
+  created_at timestamptz not null default now()
+);
+alter table public.dn_competitions enable row level security;
+create policy dn_comp_read on public.dn_competitions for select using (group_id = public.dn_my_group() or public.dn_is_teacher(group_id));
+create policy dn_comp_insert on public.dn_competitions for insert with check (public.dn_is_teacher(group_id));
+create policy dn_comp_update on public.dn_competitions for update using (public.dn_is_teacher(group_id));
+grant select, insert, update on public.dn_competitions to authenticated;
+create or replace function public.dn_comp_stats(p_id uuid)
+returns table(user_id uuid, name text, sessions int, practice int, ayat numeric, dur int)
+language sql stable security definer set search_path = public as $$
+  with c as (select * from dn_competitions where id = p_id and (group_id = dn_my_group() or dn_is_teacher(group_id)))
+  select p.id, p.name,
+    count(s.id)::int,
+    coalesce(sum(coalesce((s.meta->>'practice')::int, 0)), 0)::int,
+    coalesce(sum((s.to_ayah - s.from_ayah + 1) * coalesce((s.grade->>'score')::numeric, 0) / 100), 0),
+    coalesce(sum(coalesce((s.meta->>'dur')::int, 0)), 0)::int
+  from c
+  join dn_groups g on g.id = c.group_id
+  join dn_profiles p on p.group_id = c.group_id and p.id <> g.teacher_id and (cardinality(c.members) = 0 or p.id = any(c.members))
+  left join dn_submissions s on s.user_id = p.id and s.group_id = c.group_id and s.created_at >= c.starts_at and s.created_at < c.ends_at
+  group by p.id, p.name
+$$;
+revoke all on function public.dn_comp_stats(uuid) from public, anon;
+grant execute on function public.dn_comp_stats(uuid) to authenticated;
