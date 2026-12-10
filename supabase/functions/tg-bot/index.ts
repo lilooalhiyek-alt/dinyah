@@ -275,6 +275,12 @@ Deno.serve(async (req) => {
       else if (b.job === "hourly") res = await hourly(b.force);
       else if (b.job === "setup") res = await tg("setWebhook", { url: `${SB}/functions/v1/tg-bot`, secret_token: HOOK, allowed_updates: ["message"], drop_pending_updates: true });
       else if (b.job === "me") res = await tg("getMe", {});
+      else if (b.job === "photo") { // صورة البوت من أيقونة التطبيق
+        const fd = new FormData();
+        fd.append("photo", JSON.stringify({ type: "static", photo: "attach://p" }));
+        fd.append("p", new Blob([await (await fetch(b.url)).arrayBuffer()], { type: "image/png" }), "p.png");
+        res = await (await fetch(`${TG}/setMyProfilePhoto`, { method: "POST", body: fd })).json();
+      }
       else if (b.job === "call") res = await tg(b.method, b.params ?? {}); // إعداد البوت من لوحة التحكم
       return Response.json(res, { headers: CORS });
     }
