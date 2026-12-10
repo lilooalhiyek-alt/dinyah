@@ -243,8 +243,11 @@ export class Tracker {
       const e = this.E(this.ptr), e2 = this.E(this.ptr + 1);
       const stable = h.old || h.stable || ctx.flush;
 
+      // المسموع يطابق حرفياً كلمة قريبة قدام وما يطابق الحالية إلا تقريباً (مثل «ولم» و«لم»): نفحص القفز أولاً
+      let ahead = false;
+      if (h.w !== e && skel(h.w) !== skel(e)) for (let j = this.ptr + 1; j <= Math.min(this.N - 1, this.ptr + o.lookahead); j++) if (this.E(j) === h.w) { ahead = true; break; }
       // 1) الكلمة المتوقعة (تنقبل فوراً)
-      if (wordMatch(h.w, e)) { this._ok(h); continue; }
+      if (!ahead && wordMatch(h.w, e)) { this._ok(h); continue; }
       // كلمتين مسموعة = كلمة واحدة متوقعة، أو العكس
       if (next && e.length >= 4 && wordMatch(h.w + next.w, e) && !wordMatch(next.w, e2 || '')) { this._ok({ ...h, t1: next.t1 }); k++; continue; }
       if (e2 && stable && e.length + e2.length >= 5 && lev(h.w, e + e2) <= 1) { this._ok(h); if (!this.done) this._ok(h); continue; }
@@ -254,7 +257,7 @@ export class Tracker {
       if (this.replay >= 0 && this.replay < this.ptr && wordMatch(h.w, this.E(this.replay))) { this.replay++; this.lastProgress = h.t1; continue; }
 
       // 3) قبل ما نحكم بخطأ: هل الصوت نفسه متوافق مع الكلمة المتوقعة؟
-      if (ctx.lp && !h.old) {
+      if (ctx.lp && !h.old && !ahead) {
         const g = forcedGap(ctx.lp, ctx.T, ctx.V, h.f0 - 1, h.f1 + 1, e);
         if (g <= o.gapOk * (e.length <= 2 ? 0.6 : 1)) { this._ok(h); continue; }
       }
@@ -274,8 +277,9 @@ export class Tracker {
           this.ptr = j; this._ok(h); jumped = true; break;
         }
       }
-      if (jumped === 'wait') { if (ctx.now - h.t1 < 4) break; jumped = false; }
+      if (jumped === 'wait') { if (ctx.now - h.t1 < (ahead ? 1.2 : 4)) break; jumped = false; }
       if (jumped) continue;
+      if (ahead && wordMatch(h.w, e)) { this._ok(h); continue; }
 
       // 6) رجعت ورا تعيد؟
       let back = -1;
