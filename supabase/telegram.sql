@@ -98,3 +98,10 @@ create trigger dn_sub_notify after insert or update of status on public.dn_submi
 -- كل ساعة: تذكير الورد للحلقات التي حان وقتها، وملخص الخميس، وتذكير السداد
 select cron.unschedule(jobname) from cron.job where jobname = 'dn-tg-hourly';
 select cron.schedule('dn-tg-hourly', '0 * * * *', $$select public.dn_tg_call('{"job":"hourly"}'::jsonb)$$);
+
+-- رقم الجوال (طلب ليلى ١٠ ديسمبر): تكتبه الحافظة والمعلمة عند التسجيل، والبوت يربط به عند مشاركة الرقم.
+alter table public.dn_profiles add column if not exists phone text;
+create or replace function public.dn_phone_key(p text) returns text language sql immutable as
+$$ select nullif(right(regexp_replace(translate(coalesce(p,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '\D', '', 'g'), 9), '') $$;
+alter table public.dn_profiles add column if not exists phone_key text generated always as (public.dn_phone_key(phone)) stored;
+create index if not exists dn_profiles_phone_key on public.dn_profiles(phone_key);

@@ -16,6 +16,11 @@ const range = (s: number, f: number, t: number) =>
 const gradeWord = (s: number) => (s >= 90 ? "ممتاز" : s >= 80 ? "جيد جداً" : s >= 70 ? "جيد" : "يحتاج مراجعة");
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
 const openBtn = (text = "افتحي تطبيق مثاني") => ({ inline_keyboard: [[{ text, url: APP }]] });
+const shareBtn = { keyboard: [[{ text: "📱 مشاركة رقم جوالي لربط حسابي", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true };
+const noKb = { remove_keyboard: true };
+// آخر ٩ أرقام تكفي للمطابقة (٠٥xxxxxxxx = 9665xxxxxxxx = +9665xxxxxxxx)
+const phoneKey = (v: string) => String(v ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(-9);
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-dn-secret", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 
 // ---------- أدوات ----------
 async function tg(method: string, body: Record<string, unknown>) {
@@ -55,15 +60,17 @@ async function onUpdate(u: any) {
     const arg = text.split(/\s+/)[1] ?? "";
     if (arg.startsWith("L")) return link(chat, arg);
     if (/^\d{4}$/.test(arg))
-      return send(chat, `أهلاً بكِ في <b>مثاني</b> 🌿\n\nللانضمام إلى الحلقة افتحي التطبيق واكتبي رمز الحلقة: <b>${AR(arg)}</b>\nثم اضغطي من الإعدادات على «ربط تيليجرام» لتصلكِ التذكيرات هنا.`, openBtn());
+      return send(chat, `أهلاً بكِ في <b>مثاني</b> 🌿\n\nللانضمام إلى الحلقة افتحي التطبيق واكتبي رمز الحلقة: <b>${AR(arg)}</b> مع رقم جوالكِ.\nثم عودي هنا واضغطي «📱 مشاركة رقم جوالي» لتصلكِ التذكيرات.`, openBtn());
     if (prof) return send(chat, `أهلاً بكِ يا ${esc(prof.name)} 🌿\nحسابكِ مربوط، وستصلكِ التذكيرات هنا بإذن الله.`, openBtn());
-    return send(chat, "أهلاً بكِ في <b>مثاني</b> 🌿\n\nلتصلكِ تذكيرات الورد هنا: افتحي التطبيق، ثم الإعدادات، ثم اضغطي «ربط تيليجرام».", openBtn());
+    return send(chat, "أهلاً بكِ في <b>مثاني</b> 🌿\n\nلربط حسابكِ اضغطي الزر في الأسفل «📱 مشاركة رقم جوالي»، وسنطابقه مع الرقم الذي سجّلتِ به في التطبيق.", shareBtn);
   }
+
+  if (m.contact) return onContact(chat, m);
 
   const media = m.voice ?? m.audio;
   if (media) return onVoice(chat, prof, m, media);
 
-  if (!prof) return send(chat, "حسابكِ غير مربوط بعد. افتحي تطبيق مثاني، ثم الإعدادات، ثم «ربط تيليجرام».", openBtn());
+  if (!prof) return send(chat, "حسابكِ غير مربوط بعد. اضغطي الزر في الأسفل «📱 مشاركة رقم جوالي» لربطه.", shareBtn);
   return send(chat, "يمكنكِ هنا إرسال تسميعكِ <b>رسالةً صوتية</b> إن تعذّر التسجيل في التطبيق، وسيصل إلى معلمتكِ مباشرة.", openBtn());
 }
 
@@ -75,15 +82,34 @@ async function link(chat: number, token: string) {
   const [p] = await db(`dn_profiles?id=eq.${row.user_id}`, "PATCH", { telegram_chat_id: chat });
   await db(`dn_tg_links?user_id=eq.${row.user_id}`, "DELETE", undefined, "return=minimal");
   if (!p) return send(chat, "لم نجد حسابكِ. أكملي التسجيل في التطبيق ثم حاولي مرة أخرى.", openBtn());
+  return linked(chat, p);
+}
+
+// الربط برقم الجوال: تشارك رقمها بزر تيليجرام، ونطابقه مع رقمها في التطبيق
+async function onContact(chat: number, m: any) {
+  const c = m.contact;
+  if (!c || c.user_id !== m.from?.id) return send(chat, "فضلاً شاركي رقمكِ أنتِ بالضغط على الزر في الأسفل.", shareBtn);
+  const key = phoneKey(c.phone_number);
+  if (key.length < 9) return send(chat, "لم نتمكن من قراءة الرقم، حاولي مرة أخرى.", shareBtn);
+  const rows = await db(`dn_profiles?phone_key=eq.${key}&select=id,name,role&order=created_at.desc`);
+  if (!rows.length)
+    return send(chat, `لم نجد حساباً في مثاني بهذا الرقم.\nتأكدي أنكِ كتبتِ رقم جوالكِ نفسه عند التسجيل في التطبيق، ثم اضغطي الزر مرة أخرى.`, shareBtn);
+  const p = rows[0];
+  await db(`dn_profiles?telegram_chat_id=eq.${chat}`, "PATCH", { telegram_chat_id: null }, "return=minimal");
+  await db(`dn_profiles?id=eq.${p.id}`, "PATCH", { telegram_chat_id: chat }, "return=minimal");
+  return linked(chat, p);
+}
+
+function linked(chat: number, p: any) {
   const extra = p.role === "teacher"
     ? "سيصلكِ هنا تنبيه عند كل تسميع تعتمده حافظة، وملخص أسبوعي مساء كل خميس."
     : "سيصلكِ هنا تذكير بوردكِ اليومي، وتنبيه عند صدور تقييمكِ.\nوإن تعذّر التسجيل في التطبيق يوماً، أرسلي تسميعكِ هنا رسالةً صوتية 🎙️";
-  return send(chat, `تمّ الربط بنجاح يا ${esc(p.name)} ✅\n\n${extra}`);
+  return send(chat, `تمّ الربط بنجاح يا ${esc(p.name)} ✅\n\n${extra}`, noKb);
 }
 
 // تسميع برسالة صوتية (بديل عند تعذّر التسجيل في التطبيق)
 async function onVoice(chat: number, prof: any, m: any, media: any) {
-  if (!prof) return send(chat, "لاستقبال تسميعكِ يجب ربط حسابكِ أولاً: افتحي التطبيق، ثم الإعدادات، ثم «ربط تيليجرام».", openBtn());
+  if (!prof) return send(chat, "لاستقبال تسميعكِ يجب ربط حسابكِ أولاً: اضغطي الزر في الأسفل «📱 مشاركة رقم جوالي».", shareBtn);
   if (!prof.group_id) return send(chat, "لم تنضمّي إلى حلقة بعد. انضمّي من التطبيق برمز الحلقة ثم أرسلي تسميعكِ.", openBtn());
   const g = await one(`dn_groups?id=eq.${prof.group_id}&select=name,wird,teacher_id,kind`);
   const w = g?.wird ?? { s: 1, from: 1, to: 7 };
@@ -234,6 +260,7 @@ async function renewals() {
 
 // ---------- نقطة الدخول ----------
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "POST") return new Response("ok");
   try {
     if (HOOK && req.headers.get("x-telegram-bot-api-secret-token") === HOOK) {
@@ -249,7 +276,7 @@ Deno.serve(async (req) => {
       else if (b.job === "setup") res = await tg("setWebhook", { url: `${SB}/functions/v1/tg-bot`, secret_token: HOOK, allowed_updates: ["message"], drop_pending_updates: true });
       else if (b.job === "me") res = await tg("getMe", {});
       else if (b.job === "call") res = await tg(b.method, b.params ?? {}); // إعداد البوت من لوحة التحكم
-      return Response.json(res);
+      return Response.json(res, { headers: CORS });
     }
     return new Response("forbidden", { status: 403 });
   } catch (e) {
