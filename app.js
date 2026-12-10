@@ -1419,6 +1419,6 @@ applyLook();
   route();
 })();
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* غير متاح هنا */ } }
-}
 /* عند الرجوع من تيليجرام: حدّثي حالة الربط */
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Remote.on && tgState.linked === false) { tgState.at = 0; const r = (location.hash || '#home').slice(1); if (r === 'home' || r === 'settings') refreshTg(() => ROUTES[r]()); } });
+}
