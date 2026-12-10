@@ -1,13 +1,13 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords } from './follow-core.js?v=2';
+import { FollowSession, Resampler, buildWords } from './follow-core.js?v=4';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
 
 let model = null, sess = null, rs = null, timer = null;
 
-const SIZES = { wasm: 14848852, model: 18850806 }; // الأحجام الأصلية (التحميل الفعلي أصغر بسبب الضغط)
+const SIZES = { wasm: 14848852, model: 36081762 }; // الأحجام الأصلية (التحميل الفعلي أصغر بسبب الضغط)
 async function fetchWithProgress(url, what, from, to) {
   const r = await fetch(url);
   if (!r.ok) throw new Error('تعذر تحميل ' + what + ' (' + r.status + ')');
@@ -43,7 +43,7 @@ onmessage = async (ev) => {
       const t0 = Date.now();
       const wasm = await fetchWithProgress(new URL('./vendor/ort-wasm-simd-threaded.wasm', import.meta.url).href, 'wasm', 0, 0.42);
       ort.env.wasm.wasmBinary = wasm.buffer;
-      const bytes = await fetchWithProgress(new URL('./model/quran-asr-tiny.int8.onnx', import.meta.url).href, 'model', 0.42, 0.95);
+      const bytes = await fetchWithProgress(new URL('./model/quran-asr-small.int8.onnx', import.meta.url).href, 'model', 0.42, 0.95);
       postMessage({ type: 'progress', what: 'init', p: 0.96 });
       model = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
       postMessage({ type: 'progress', what: 'warm', p: 0.99 });
