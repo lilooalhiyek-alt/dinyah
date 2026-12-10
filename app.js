@@ -343,14 +343,14 @@ function renderOnboard() {
   const dots = [1, 2, 3].map((n) => `<i class="${n <= o.step ? 'on' : ''}"></i>`).join('');
   let body = '';
   if (o.step === 1) {
-    body = `<h1>أهلاً فيك في ${esc(CONFIG.appName)}</h1>
-    <p class="muted">اختاري حجم الخط المريح لعينك. تقدرين تغيرينه بأي وقت.</p>
+    body = `<h1>حيّاكِ الله في ${esc(CONFIG.appName)}</h1>
+    <p class="muted">اختاري حجم الخط المريح لعينيكِ، ويمكنكِ تغييره في أي وقت.</p>
     <div class="preview" style="font-size:${QS[st.size]}px">ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِینَ</div>
     <div class="sizes">${SIZE_NAMES.map((n, i) => `<button data-act="size" data-v="${i}" class="${st.size === i ? 'on' : ''}" style="font-size:${14 + i * 3}px">${n}</button>`).join('')}</div>
     <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="min-height:60px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>`;
   } else if (o.step === 2) {
-    body = `<h1>وش اسمك؟</h1>
-    <p class="muted">بس الاسم. ما نحتاج إيميل ولا كلمة مرور.</p>
+    body = `<h1>اسمكِ الكريم</h1>
+    <p class="muted">نكتفي بالاسم فقط، بدون بريد إلكتروني أو كلمة مرور.</p>
     <label class="lbl" for="nm">الاسم</label>
     <input id="nm" class="inp" autocomplete="given-name" value="${esc(o.name)}" placeholder="مثلاً: زهراء">
     ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}`;
@@ -360,11 +360,11 @@ function renderOnboard() {
       <button class="${o.role === 'teacher' ? 'on' : ''}" data-act="onbRole" data-v="teacher">أنا معلمة</button></div>`;
     if (o.role === 'student') {
       body += `<h1>انضمي لحلقتك</h1>
-      <p class="muted">اكتبي الرمز اللي عطتك إياه المعلمة (٤ أرقام). أو افتحي رابط الحلقة اللي وصلك في تيليجرام.</p>
+      <p class="muted">اكتبي رمز الحلقة الذي أرسلته لكِ المعلمة (٤ أرقام)، أو افتحي رابط الحلقة الذي وصلكِ في تيليجرام.</p>
       <input id="code" class="inp code" inputmode="numeric" maxlength="4" autocomplete="one-time-code" aria-label="رمز الحلقة">
       ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}
       <button class="btn block" data-act="join">انضمي للحلقة</button>
-      <button class="btn ghost block" data-act="finish">أكمل بدون حلقة الحين</button>`;
+      <button class="btn ghost block" data-act="finish">أكمل الآن بدون حلقة</button>`;
     } else {
       body += `<h1>أنشئي حلقتك</h1>
       <label class="lbl" for="gname">اسم الحلقة</label>
