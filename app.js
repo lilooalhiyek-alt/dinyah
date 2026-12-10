@@ -646,7 +646,7 @@ let recorder = null, recStream = null, recTimer = null;
 
 /* ---------- المتابعة التلقائية: مستمع يعمل على جهاز الحافظة نفسه (live/) ويكشف الكلمات وهي تقرأ ---------- */
 const Follow = {
-  w: null, ready: false, p: 0, err: '', on: false, ctx: null, src: null, node: null, words: null, lastFinal: null, waiters: [],
+  w: null, ready: false, p: 0, err: '', on: false, off: 0, lvl: 0, ctx: null, src: null, node: null, words: null, lastFinal: null, waiters: [],
   ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
   load() {
     if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
@@ -666,8 +666,9 @@ const Follow = {
     }
   },
   /* تبدأ مع التسجيل وعلى نفس المايك (فتح المايك مرتين يتعارض في الآيفون) */
-  async start(stream, ws) {
+  async start(stream, ws, off = 0) {
     if (!this.ready || !stream) return false;
+    this.off = off; this.lvl = 0; ws = ws.slice(off);
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC(); await this.ctx.resume();
@@ -706,7 +707,7 @@ const Follow = {
     });
   },
   /* رقم كلمة المحرك ← رقم الكلمة في المقطع */
-  tok(i, n) { const w = this.words?.[i]; return w ? (w.srcs?.[0] ?? i) : n; },
+  tok(i, n) { const w = this.words?.[i]; return w ? this.off + (w.srcs?.[0] ?? i) : n; },
   ui() {
     const el = $('#follow'); if (!el) return;
     el.innerHTML = followText();
@@ -716,7 +717,7 @@ function followText() {
   if (rc.type === 0) return '';
   if (Follow.err) return '<span class="muted">المتابعة التلقائية غير متاحة على هذا الجهاز، فاستعيني بزرّي «أتممتُ الآية» و«تلميح».</span>';
   if (Follow.ready) return '<b style="color:var(--ok)">✓ المتابعة التلقائية جاهزة</b><br><span class="muted">ستظهر الكلمات أمامكِ وحدها كلما قرأتِها.</span>';
-  return `<span class="muted">جاري تجهيز المتابعة التلقائية… ${AR(Math.round(Follow.p * 100))}٪<br>تُحمَّل مرة واحدة (نحو ٣٥ ميجا، ويُفضَّل الواي فاي). يمكنكِ البدء الآن بالأزرار.</span>`;
+  return `<b>جاري تجهيز المتابعة التلقائية… ${AR(Math.round(Follow.p * 100))}٪</b><br><span class="muted">في المرة الأولى فقط: انتظري حتى يكتمل العدّ إلى ١٠٠٪ ثم ابدئي (نحو ٣٥ ميجا، ويُفضَّل الواي فاي). بعدها يعمل فوراً في كل مرة.</span>`;
 }
 const MARK_CLS = { sub: 'err', omit: 'err', fixed: 'fx' };
 /* تحديث حي من المستمع أثناء التسجيل */
@@ -727,8 +728,10 @@ function onFollow(m) {
   m.marks.forEach((x, i) => { const c = MARK_CLS[x[0]]; if (c) rc.marks[Follow.tok(i, ws.length)] = c; });
   if (pos > rc.pos) { rc.pos = pos; refreshPanel(); }
   const cur = m.marks[m.ptr], note = $('#liveNote');
+  Follow.lvl = Math.max(Follow.lvl, m.level || 0);
   if (note) {
-    if (cur && cur[1].length) { note.textContent = `توقفنا هنا: سُمعت «${cur[1][cur[1].length - 1]}» وليست الكلمة الصحيحة. أعيديها، أو اضغطي «تلميح».`; note.className = 'livenote bad'; }
+    if (!Follow.lvl && Date.now() - rc.t0 > 4000) { note.textContent = 'لا يصل أي صوت من الميكروفون. تأكدي أن الميكروفون الصحيح مختار في إعدادات جهازكِ، ثم أعيدي المحاولة.'; note.className = 'livenote bad'; }
+    else if (cur && cur[1].length) { note.textContent = `توقفنا هنا: سُمعت «${cur[1][cur[1].length - 1]}» وليست الكلمة الصحيحة. أعيديها، أو اضغطي «تلميح».`; note.className = 'livenote bad'; }
     else if (cur && cur[2]) { note.textContent = 'خذي وقتكِ… وإن احتجتِ مساعدة فاضغطي «تلميح».'; note.className = 'livenote gold'; }
     else { note.textContent = rc.pos ? 'أسمعكِ… أكملي' : 'أسمعكِ… ابدئي'; note.className = 'livenote'; }
   }
@@ -829,6 +832,14 @@ async function startRec() {
   rc.err = '';
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { rc.err = 'هذا المتصفح لا يدعم التسجيل.'; renderRecite(); return; }
   try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { rc.err = 'تعذّر تشغيل الميكروفون. تأكدي من السماح للموقع باستخدامه.'; renderRecite(); return; }
+  /* بعض الأجهزة يكون ميكروفونها الافتراضي جهازاً وهمياً (مغيّر صوت ونحوه) لا يلتقط شيئاً: نختار الميكروفون الحقيقي */
+  try {
+    const fake = (l) => /virtual|voice ?changer|vb-audio|cable|voicemeeter|stereo mix|soundflower|blackhole/i.test(l || '');
+    if (fake(recStream.getAudioTracks()[0]?.label)) {
+      const real = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'audioinput' && d.label && !fake(d.label) && !['default', 'communications'].includes(d.deviceId));
+      if (real) { const s2 = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: real.deviceId } } }); recStream.getTracks().forEach((t) => t.stop()); recStream = s2; }
+    }
+  } catch { /* نكمل بالميكروفون الافتراضي */ }
   const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
   const chunks = [];
   try { recorder = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined); } catch { recorder = new MediaRecorder(recStream); }
@@ -842,8 +853,10 @@ async function startRec() {
     const blob = new Blob(chunks, { type: chunks[0].type || mime || 'audio/webm' });
     Follow.stop().then((m) => { rc.auto = autoFromReport(m); setBlob(blob); });
   };
-  recorder.start(1000); rc.t0 = Date.now(); rc.pos = 0; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false;
-  if (rc.type !== 0) await Follow.start(recStream, rangeWords(rc.s, rc.from, rc.to));
+  /* البسملة مكتوبة ظاهرة في أول السورة ولا يُشترط قولها (قرار ليلى ١٠ ديسمبر) */
+  const ws0 = rangeWords(rc.s, rc.from, rc.to), off = ws0.filter((x) => x.a === 0).length;
+  recorder.start(1000); rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false;
+  if (rc.type !== 0) await Follow.start(recStream, ws0, off);
   rc.state = 'rec'; renderRecite();
 }
 function refreshPanel() {
