@@ -595,8 +595,7 @@ function renderRecite() {
       <p style="text-align:center;font-weight:700">اضغطي وابدئي التسميع</p>
       ${rc.err ? `<div class="card" style="border-color:var(--warn)"><b>${esc(rc.err)}</b>
         <p class="small muted" style="margin-top:6px">حلول بديلة:</p>
-        <ol class="small" style="margin:0;padding-inline-start:20px"><li>سجّلي بمسجل الصوت في جوالك، وارفعي الملف من الزر تحت.</li><li>أو أرسلي تسميعك كرسالة صوتية لبوت الحلقة في تيليجرام${CONFIG.telegramBot ? '' : ' (يتفعّل قريباً)'}.</li></ol></div>` : ''}
-      <label class="btn ghost block" style="margin-top:6px">ارفعي تسجيل من جوالك<input type="file" accept="audio/*" id="upl" hidden></label>`;
+        <ol class="small" style="margin:0;padding-inline-start:20px"><li>تأكدي إنك سمحتي للموقع يستخدم المايك (في الآيفون: الإعدادات ← Safari ← الميكروفون ← سماح)، وجربي مرة ثانية.</li><li>أو أرسلي تسميعك كرسالة صوتية لبوت الحلقة في تيليجرام${CONFIG.telegramBot ? '' : ' (يتفعّل قريباً)'}.</li></ol></div>` : ''}`;
   } else if (rc.state === 'rec') {
     recBox = `<button class="mic on" data-act="recStop" aria-label="أنهي التسجيل"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
       <div class="timer" id="timer">0:00</div><p style="text-align:center;font-weight:700">جاري التسجيل… اضغطي للإنهاء</p>`;
@@ -633,7 +632,6 @@ function renderRecite() {
     rc.to = Math.min(max, Math.max(rc.from, +$('#rt').value || rc.from));
   };
   $('#rs').addEventListener('change', fix); $('#rf').addEventListener('change', fix); $('#rt').addEventListener('change', fix);
-  const up = $('#upl'); if (up) up.addEventListener('change', () => { const f = up.files[0]; if (!f) return; setBlob(f); });
   if (rc.state === 'rec') tick();
 }
 function setBlob(b) { if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = ''; renderRecite(); }
@@ -649,7 +647,7 @@ async function startRec() {
     recStream?.getTracks().forEach((t) => t.stop()); recStream = null; clearInterval(recTimer);
     if (recorder._cancel) { recorder = null; return; }
     recorder = null;
-    if (!chunks.length) { rc.state = 'idle'; rc.err = 'التسجيل طلع فاضي. جربي مرة ثانية أو ارفعي ملف.'; renderRecite(); return; }
+    if (!chunks.length) { rc.state = 'idle'; rc.err = 'التسجيل طلع فاضي. جربي مرة ثانية.'; renderRecite(); return; }
     setBlob(new Blob(chunks, { type: chunks[0].type || mime || 'audio/webm' }));
   };
   recorder.start(1000); rc.state = 'rec'; rc.t0 = Date.now(); renderRecite();
