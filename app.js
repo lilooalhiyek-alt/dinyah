@@ -650,15 +650,25 @@ const Follow = {
   ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
   load() {
     if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
-    try { this.w = new Worker('live/follow-worker.js?v=6', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
+    try { this.w = new Worker('live/follow-worker.js?v=7', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
     this.w.onmessage = (e) => this.msg(e.data);
     this.w.onerror = () => { if (!this.ready) { this.err = 'load'; this.ui(); } };
     this.w.postMessage({ type: 'load' });
   },
   msg(m) {
     if (m.type === 'progress') { this.p = m.p; this.ui(); }
-    else if (m.type === 'ready') { this.ready = true; this.ui(); }
-    else if (m.type === 'error') { if (!this.ready) { this.err = 'load'; this.ui(); } else if (this.on) this.halt(); }
+    else if (m.type === 'ready') {
+      this.ready = true; this.ui();
+      /* بدأت التسجيل قبل اكتمال التحميل: نشغّل المتابعة الآن من حيث وصلت */
+      if (rc.state === 'rec' && recStream && rc.type !== 0 && !this.on) {
+        const ws = rangeWords(rc.s, rc.from, rc.to);
+        this.start(recStream, ws, rc.pos).then((ok) => { if (ok) renderRecite(); });
+      }
+    }
+    else if (m.type === 'error') {
+      if (!this.ready) { this.err = 'load'; this.ui(); }
+      else if (this.on) { this.halt(); const n = $('#liveNote'); if (n) { n.textContent = 'توقفت المتابعة التلقائية بسبب خطأ، أكملي بالأزرار. (' + String(m.msg || '').slice(0, 60) + ')'; n.className = 'livenote bad'; } }
+    }
     else if (m.type === 'words') this.words = m.words;
     else if (m.type === 'state') {
       if (m.final) { this.lastFinal = m; const ws = this.waiters; this.waiters = []; ws.forEach((f) => f(m)); }
@@ -771,7 +781,7 @@ function renderRecite() {
     recBox = `<button class="mic on" data-act="recStop" aria-label="أنهي التسجيل"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
       <div class="timer" id="timer">0:00</div><p style="text-align:center;font-weight:700">جاري التسجيل… اضغطي للإنهاء</p>
       ${recitePanel(false)}
-      ${rc.type === 0 ? '' : `${Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : ''}<p class="small muted" style="text-align:center">${Follow.on ? 'تظهر الكلمات وحدها كلما قرأتِها. وإن توقفتِ فاضغطي «تلميح»، وإن لم تظهر الآية فاضغطي «أتممتُ الآية».' : 'كلما أتممتِ آية اضغطي «أتممتُ الآية» لتظهر أمامكِ، وإن توقفتِ فاضغطي «تلميح».'}</p>
+      ${rc.type === 0 ? '' : `${Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="small" style="text-align:center" id="follow">${followText()}</p>`}<p class="small muted" style="text-align:center">${Follow.on ? 'تظهر الكلمات وحدها كلما قرأتِها. وإن توقفتِ فاضغطي «تلميح»، وإن لم تظهر الآية فاضغطي «أتممتُ الآية».' : 'كلما أتممتِ آية اضغطي «أتممتُ الآية» لتظهر أمامكِ، وإن توقفتِ فاضغطي «تلميح».'}</p>
       <div class="grid2"><button class="btn ghost" data-act="hint">تلميح (الكلمة التالية)</button><button class="btn" data-act="ayahDone">أتممتُ الآية</button></div>
       <p class="small muted" style="text-align:center" id="hintN">التلميحات: ${AR(rc.hints.length)} · كل تلميح يُحتسب في التقييم</p>`}`;
   } else if (rc.state === 'review') {
