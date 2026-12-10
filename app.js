@@ -1,0 +1,1023 @@
+/* دينيه — تطبيق حفظ القرآن (نسخة الويب الأولى)
+   البيانات حالياً محفوظة على الجهاز نفسه. ربط Supabase وبوت تيليجرام يجي في الخطوة الجاية من CONFIG تحت. */
+{
+const CONFIG = {
+  appName: 'دينيه',
+  supabaseUrl: 'https://gbyudwryjoprrzcbffif.supabase.co',
+  supabaseAnonKey: 'sb_publishable_hnvlK5COp72xZ1p_c4-E5Q_fuMlKyZW',  // المفتاح العام فقط، مو مفتاح الخدمة
+  telegramBot: ''       // اسم البوت بعد إنشائه من BotFather
+};
+
+/* ---------- أدوات صغيرة ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const AR = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const ymd = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const QS = [21, 27, 34, 42];          // أحجام خط الآيات
+const UIS = [18, 19, 21, 23];         // حجم خط الواجهة المرافق
+const SIZE_NAMES = ['عادي', 'كبير', 'أكبر', 'كبير جداً'];
+const DAYNAMES = ['سبت', 'أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/* ---------- التخزين على الجهاز ---------- */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('dn_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('dn_' + k, JSON.stringify(v)); } catch { /* التخزين غير متاح */ } }
+};
+const fresh = () => ({
+  v: 1, profile: null,
+  settings: { size: 1, hc: false, taj: false, mode: 'show', lines: false },
+  groups: {}, subs: [], refl: {}, act: {}, mem: {}, page: 1
+});
+let S = Object.assign(fresh(), LS.get('state', {}));
+S.settings = Object.assign(fresh().settings, S.settings);
+const save = () => LS.set(Remote.on ? 'state_r' : 'state', S);
+const touchDay = () => { S.act[ymd()] = (S.act[ymd()] || 0) + 1; save(); Remote.pushUD(); };
+
+/* تسجيلات الصوت في IndexedDB (وبالذاكرة لو ما توفر) */
+const memAudio = new Map();
+const AudioStore = {
+  db: null,
+  open() {
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open('dinyah', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('audio');
+        r.onsuccess = () => { this.db = r.result; res(this.db); };
+        r.onerror = () => rej(r.error);
+      } catch (e) { rej(e); }
+    });
+  },
+  async put(k, blob) {
+    memAudio.set(k, blob);
+    try { const db = await this.open(); await new Promise((res, rej) => { const tx = db.transaction('audio', 'readwrite'); tx.objectStore('audio').put(blob, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch { /* يبقى بالذاكرة */ }
+  },
+  async get(k) {
+    if (memAudio.has(k)) return memAudio.get(k);
+    try { const db = await this.open(); return await new Promise((res) => { const r = db.transaction('audio').objectStore('audio').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; }
+  },
+  async del(k) {
+    memAudio.delete(k);
+    try { const db = await this.open(); db.transaction('audio', 'readwrite').objectStore('audio').delete(k); } catch { /* لا شيء */ }
+  }
+};
+
+/* ---------- الاتصال بقاعدة البيانات (Supabase) بدون مكتبات ---------- */
+const Remote = {
+  on: false, auth: null, lastPull: 0, udTimer: null,
+  async ping() {
+    if (!CONFIG.supabaseUrl) return false;
+    try {
+      const c = new AbortController(); const t = setTimeout(() => c.abort(), 6000);
+      const r = await fetch(CONFIG.supabaseUrl + '/auth/v1/settings', { headers: { apikey: CONFIG.supabaseAnonKey }, signal: c.signal });
+      clearTimeout(t); return r.ok;
+    } catch { return false; }
+  },
+  raw(path, method = 'GET', body, noAuth, extra = {}) {
+    const h = { apikey: CONFIG.supabaseAnonKey, ...extra };
+    if (!noAuth && this.auth) h.Authorization = 'Bearer ' + this.auth.access_token;
+    let b = body;
+    if (body !== undefined && !(body instanceof Blob)) { h['Content-Type'] = 'application/json'; b = JSON.stringify(body); }
+    return fetch(CONFIG.supabaseUrl + path, { method, headers: h, body: b });
+  },
+  setAuth(a) { if (!a.expires_at) a.expires_at = Math.floor(Date.now() / 1000) + (a.expires_in || 3600); this.auth = a; LS.set('auth', a); },
+  async session() {
+    let a = this.auth || LS.get('auth', null);
+    if (a && a.expires_at * 1000 - 60000 > Date.now()) { this.auth = a; return a; }
+    if (a?.refresh_token) {
+      const r = await this.raw('/auth/v1/token?grant_type=refresh_token', 'POST', { refresh_token: a.refresh_token }, true);
+      if (r.ok) { a = await r.json(); this.setAuth(a); return a; }
+    }
+    const r = await this.raw('/auth/v1/signup', 'POST', {}, true);
+    if (!r.ok) throw new Error('auth ' + r.status);
+    a = await r.json(); this.setAuth(a); return a;
+  },
+  get uid() { return this.auth?.user?.id; },
+  async q(path, method = 'GET', body, prefer = 'return=representation') {
+    await this.session();
+    const r = await this.raw('/rest/v1/' + path, method, body, false, { Prefer: prefer });
+    const t = await r.text();
+    if (!r.ok) throw new Error(t);
+    return t ? JSON.parse(t) : null;
+  },
+  mapGroup: (g) => ({ id: g.id, name: g.name, kind: g.kind, code: g.code, teacher: g.teacher_name || '', wird: g.wird, question: g.question || '', members: [] }),
+  mapSub: (x, names) => ({ id: x.id, uid: x.user_id, name: names[x.user_id] || '', gid: x.group_id, type: x.type, s: x.surah, from: x.from_ayah, to: x.to_ayah, at: Date.parse(x.created_at), status: x.status, grade: x.grade || undefined, audio: x.audio_path }),
+  async pull() {
+    await this.session();
+    const [p] = await this.q(`dn_profiles?id=eq.${this.uid}&select=*`);
+    if (!p) { S.profile = null; save(); return; }
+    S.profile = { id: p.id, name: p.name, role: p.role, gid: p.group_id };
+    S.groups = {};
+    const names = { [p.id]: p.name };
+    if (p.group_id) {
+      const [g] = await this.q(`dn_groups?id=eq.${p.group_id}&select=*`);
+      if (g) {
+        S.groups[g.id] = this.mapGroup(g);
+        if (g.teacher_id === p.id) {
+          const ms = await this.q(`dn_profiles?group_id=eq.${g.id}&select=id,name`);
+          ms.forEach((m) => { names[m.id] = m.name; });
+          S.groups[g.id].members = ms.filter((m) => m.id !== p.id);
+        }
+      }
+    }
+    const subs = await this.q('dn_submissions?select=*&order=created_at.asc');
+    S.subs = subs.map((x) => this.mapSub(x, names));
+    const [ud] = await this.q(`dn_user_data?user_id=eq.${p.id}&select=*`);
+    if (ud) {
+      S.mem = { ...ud.memorized, ...S.mem }; S.refl = { ...ud.reflections, ...S.refl };
+      const act = { ...ud.activity }; Object.entries(S.act).forEach(([k, v]) => { act[k] = Math.max(act[k] || 0, v); }); S.act = act;
+    }
+    this.lastPull = Date.now(); save();
+  },
+  pushUD() {
+    if (!this.on || !S.profile) return;
+    clearTimeout(this.udTimer);
+    this.udTimer = setTimeout(() => {
+      this.q('dn_user_data?on_conflict=user_id', 'POST', { user_id: S.profile.id, memorized: S.mem, reflections: S.refl, activity: S.act, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal').catch(() => {});
+    }, 1500);
+  },
+  async saveProfile(patch) {
+    await this.session();
+    const row = { id: this.uid, ...patch };
+    await this.q('dn_profiles?on_conflict=id', 'POST', row, 'resolution=merge-duplicates,return=minimal');
+  },
+  async createGroup(name, kind, teacherName) {
+    await this.saveProfile({ name: teacherName, role: 'teacher' });
+    const code = await this.q('rpc/dn_new_code', 'POST', {});
+    const [g] = await this.q('dn_groups', 'POST', { name, kind, code, teacher_id: this.uid, teacher_name: teacherName });
+    await this.saveProfile({ name: teacherName, role: 'teacher', group_id: g.id });
+    return g.id;
+  },
+  async join(code) { return await this.q('rpc/dn_join_group', 'POST', { p_code: code }); },
+  async sendSub(sub, blob) {
+    await this.session();
+    const ext = /mp4|m4a|aac/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : /mpeg|mp3/.test(blob.type) ? 'mp3' : /wav/.test(blob.type) ? 'wav' : 'webm';
+    const path = `${this.uid}/${sub.id}.${ext}`;
+    const r = await this.raw(`/storage/v1/object/dn-audio/${path}`, 'POST', blob, false, { 'Content-Type': blob.type || 'audio/webm', 'x-upsert': 'true' });
+    if (!r.ok) throw new Error('upload ' + r.status);
+    await this.q('dn_submissions', 'POST', { id: sub.id, user_id: this.uid, group_id: sub.gid, type: sub.type, surah: sub.s, from_ayah: sub.from, to_ayah: sub.to, audio_path: path }, 'return=minimal');
+    sub.audio = path;
+  },
+  async audio(path) {
+    await this.session();
+    const r = await this.raw(`/storage/v1/object/authenticated/dn-audio/${path}`);
+    return r.ok ? await r.blob() : null;
+  },
+  async grade(id, grade) { await this.q(`dn_submissions?id=eq.${id}`, 'PATCH', { grade, status: 'graded', graded_at: new Date().toISOString() }, 'return=minimal'); },
+  async saveGroup(id, patch) { await this.q(`dn_groups?id=eq.${id}`, 'PATCH', patch, 'return=minimal'); }
+};
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : uid());
+const netErr = () => toast('ما قدرنا نوصل للسيرفر. تأكدي من النت وجربي مرة ثانية.');
+
+/* ---------- بيانات القرآن ---------- */
+let Q = null, TJ = null;
+async function loadQuran() {
+  const r = await fetch('data/quran.json');
+  const d = await r.json();
+  const pages = {}, juz = {};
+  d.surahs.forEach((s) => s.a.forEach((_, i) => {
+    const p = s.p[i], j = s.j[i];
+    (pages[p] = pages[p] || []).push([s.n, i + 1]);
+    if (!juz[j]) juz[j] = [s.n, i + 1, p];
+  }));
+  Q = { surahs: d.surahs, pages, juz };
+}
+let tjLoading = null;
+function loadTajweed() {
+  if (TJ) return Promise.resolve(TJ);
+  if (!tjLoading) tjLoading = fetch('data/tajweed.json').then((r) => r.json()).then((d) => (TJ = d)).catch(() => null);
+  return tjLoading;
+}
+const sura = (n) => Q.surahs[n - 1];
+const ayahText = (s, a) => sura(s).a[a - 1];
+const ayahPage = (s, a) => sura(s).p[a - 1];
+
+/* أحكام التجويد */
+const RULE_INFO = {
+  hamzat_wasl: ['همزة الوصل', 'silent', 'تُنطق إذا ابتدأتِ بها، وتسقط في النطق عند وصل الكلام بما قبلها.'],
+  lam_shamsiyyah: ['اللام الشمسية', 'silent', 'لام «ال» ما تُنطق، وتُدغم في الحرف الشمسي اللي بعدها فيُشدَّد.'],
+  silent: ['حرف لا يُنطق', 'silent', 'حرف مكتوب في الرسم العثماني ولا يُقرأ.'],
+  madd_2: ['المد الطبيعي', 'madd2', 'يُمد بمقدار حركتين بلا زيادة.'],
+  madd_246: ['المد العارض للسكون / مد اللين', 'madd4', 'عند الوقف يجوز مدّه حركتين أو أربع أو ست.'],
+  madd_muttasil: ['المد المتصل', 'maddw', 'حرف مد بعده همزة في نفس الكلمة، يُمد أربع أو خمس حركات.'],
+  madd_munfasil: ['المد المنفصل', 'maddw', 'حرف مد في آخر كلمة وبعده همزة في أول الكلمة التالية، يُمد أربع أو خمس حركات.'],
+  madd_6: ['المد اللازم', 'madd6', 'حرف مد بعده سكون أصلي، يُمد ست حركات لزوماً.'],
+  qalqalah: ['القلقلة', 'qal', 'اضطراب الصوت في حروف (قطب جد) إذا كانت ساكنة.'],
+  ghunnah: ['الغنة', 'ghun', 'النون والميم المشددتان، تُغن بمقدار حركتين.'],
+  ikhfa: ['الإخفاء', 'ghun', 'النون الساكنة أو التنوين قبل أحد حروف الإخفاء، تُنطق بين الإظهار والإدغام مع غنة.'],
+  ikhfa_shafawi: ['الإخفاء الشفوي', 'ghun', 'الميم الساكنة قبل الباء، تُخفى مع غنة.'],
+  idghaam_ghunnah: ['الإدغام بغنة', 'ghun', 'النون الساكنة أو التنوين قبل أحد حروف (ينمو)، تُدغم مع غنة.'],
+  idghaam_no_ghunnah: ['الإدغام بلا غنة', 'idg', 'النون الساكنة أو التنوين قبل اللام أو الراء، تُدغم بلا غنة.'],
+  idghaam_shafawi: ['الإدغام الشفوي', 'ghun', 'ميم ساكنة بعدها ميم، تُدغم مع غنة.'],
+  idghaam_mutajaanisain: ['إدغام المتجانسين', 'idg', 'حرفان اتفقا في المخرج واختلفا في الصفة، يُدغم الأول في الثاني.'],
+  idghaam_mutaqaaribain: ['إدغام المتقاربين', 'idg', 'حرفان تقاربا في المخرج والصفة، يُدغم الأول في الثاني.'],
+  iqlab: ['الإقلاب', 'ghun', 'النون الساكنة أو التنوين قبل الباء، تُقلب ميماً مخفاة مع غنة.']
+};
+const LEGEND = [['ghun', 'غنة وإخفاء وإقلاب'], ['madd2', 'مد حركتين'], ['madd4', 'مد جائز ٢/٤/٦'], ['maddw', 'مد ٤–٥'], ['madd6', 'مد ٦'], ['qal', 'قلقلة'], ['idg', 'إدغام بلا غنة'], ['silent', 'لا يُنطق']];
+function anns(s, a) {
+  if (!TJ) return [];
+  return (TJ.a[`${s}:${a}`] || []).map(([r, st, en]) => ({ rule: TJ.rules[r], st, en }));
+}
+function colorize(text, list) {
+  const L = [...list].sort((x, y) => x.st - y.st);
+  let out = '', pos = 0;
+  for (const x of L) {
+    if (x.st < pos || x.en > text.length) continue;
+    out += esc(text.slice(pos, x.st)) + `<span class="tj-${RULE_INFO[x.rule]?.[1] || 'idg'}">${esc(text.slice(x.st, x.en))}</span>`;
+    pos = x.en;
+  }
+  return out + esc(text.slice(pos));
+}
+function wordsAround(text, st, en) {
+  let a = text.lastIndexOf(' ', st - 1) + 1;
+  let b = text.indexOf(' ', Math.max(st, en - 1));
+  if (b < 0) b = text.length;
+  return text.slice(a, b);
+}
+const isMark = (w) => /^[ۖ-ۜ۞۩]+$/.test(w);
+function initials(w) {
+  if (isMark(w)) return w;
+  const m = w.match(/^.[ً-ٰٟۖ-ࣰۭ-ࣲ]*/u);
+  return (m ? m[0] : w[0]) + '…';
+}
+
+/* ---------- أنواع التقييم ---------- */
+const CATS = {
+  forget: ['نسيان أو تجاوز كلمة', 4], sub: ['إبدال كلمة بكلمة', 3], hes: ['تردد وتوقف', 1], mutash: ['خلط بين المتشابهات', 3],
+  pron: ['خطأ في نطق كلمة', 2], lahn: ['لحن في الحركات', 3],
+  madd: ['المدود', 1], ghunna: ['الغنة والإدغام والإخفاء', 1], tafkhim: ['التفخيم والترقيق', 1],
+  makharij: ['مخارج الحروف وصفاتها', 1], waqf: ['الوقف والابتداء', 1]
+};
+const TYPES = [
+  { l: 'تلاوة فقط', sub: 'تقرئين من المصحف', cats: ['pron', 'lahn'], who: 'المعلمة' },
+  { l: 'حفظ بدون تجويد', sub: 'غيباً، والتركيز على الحفظ', cats: ['forget', 'sub', 'hes', 'mutash'], who: 'المعلمة (والذكاء الاصطناعي لاحقاً)' },
+  { l: 'حفظ مع تجويد أساسي', sub: 'الحفظ + الأحكام الظاهرة', cats: ['forget', 'sub', 'hes', 'mutash', 'madd', 'ghunna', 'tafkhim'], who: 'المعلمة' },
+  { l: 'تجويد دقيق', sub: 'كل حكم في كل آية', cats: ['forget', 'sub', 'hes', 'mutash', 'lahn', 'makharij', 'waqf'], rules: true, who: 'معلمة تجويد' }
+];
+const gradeWord = (s) => (s >= 90 ? 'ممتاز' : s >= 80 ? 'جيد جداً' : s >= 70 ? 'جيد' : 'يحتاج مراجعة');
+
+/* ---------- التفاسير (الخانات فاضية لين توصل الملفات المعتمدة) ---------- */
+const TAFSIRS = [
+  { id: 'mizan', name: 'الميزان', kind: 'تفسير تحليلي' },
+  { id: 'majma', name: 'مجمع البيان', kind: 'تفسير جامع' },
+  { id: 'burhan', name: 'البرهان', kind: 'تفسير روائي عن أهل البيت' },
+  { id: 'amthal', name: 'الأمثل', kind: 'تفسير معاصر' },
+  { id: 'noor', name: 'النور', kind: 'تفسير معاصر' },
+  { id: 'irfani', name: 'تفسير عرفاني', kind: 'تفسير عرفاني' }
+];
+const tafsirCache = {};
+let tafsirList = null;
+async function loadTafsir(id) {
+  if (id in tafsirCache) return tafsirCache[id];
+  if (!tafsirList) { try { tafsirList = (await (await fetch('data/tafsir/index.json')).json()).available || []; } catch { tafsirList = []; } }
+  if (!tafsirList.includes(id)) return (tafsirCache[id] = null);
+  try { const r = await fetch(`data/tafsir/${id}.json`); tafsirCache[id] = r.ok ? await r.json() : null; } catch { tafsirCache[id] = null; }
+  return tafsirCache[id];
+}
+
+/* ---------- المظهر ---------- */
+function applyLook() {
+  const st = S.settings;
+  document.documentElement.classList.toggle('hc', !!st.hc);
+  document.documentElement.style.setProperty('--q', QS[st.size] + 'px');
+  document.documentElement.style.setProperty('--ui', UIS[st.size] + 'px');
+  const m = $('meta[name="theme-color"]'); if (m) m.content = st.hc ? '#000000' : '#0F5C50';
+}
+
+/* ---------- الحلقة والورد ---------- */
+const me = () => S.profile;
+const myGroup = () => (me()?.gid ? S.groups[me().gid] : null);
+const isTeacher = () => me()?.role === 'teacher';
+const wird = () => myGroup()?.wird || { s: 1, from: 1, to: 7 };
+const newCode = () => { let c; do { c = String(1000 + Math.floor(Math.random() * 9000)); } while (Object.values(S.groups).some((g) => g.code === c)); return c; };
+function streak() {
+  let n = 0; const d = new Date();
+  if (!S.act[ymd(d)]) d.setDate(d.getDate() - 1);
+  while (S.act[ymd(d)]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function weekDays() {
+  const d = new Date(); const dow = (d.getDay() + 1) % 7; // السبت = 0
+  const start = new Date(d); start.setDate(d.getDate() - dow);
+  return DAYNAMES.map((n, i) => { const x = new Date(start); x.setDate(start.getDate() + i); const k = ymd(x); return { n, on: !!S.act[k], today: k === ymd() }; });
+}
+const memCount = () => Object.keys(S.mem).length;
+const mySubs = () => S.subs.filter((x) => x.uid === me()?.id);
+function mastery(subs) {
+  const g = subs.filter((x) => x.grade).slice(-10);
+  return g.length ? Math.round(g.reduce((t, x) => t + x.grade.score, 0) / g.length) : null;
+}
+const rangeLabel = (s, f, t) => `سورة ${sura(s).name} · ${f === t ? 'الآية ' + AR(f) : 'الآيات ' + AR(f) + ' – ' + AR(t)}`;
+
+/* ---------- التوجيه ---------- */
+const ROUTES = { home: renderHome, mushaf: renderMushaf, recite: renderRecite, halaqa: renderHalaqa, settings: renderSettings };
+function route() {
+  if (!Q) return;
+  closeSheet();
+  if (!me()) { $('#tabs').hidden = true; $('#btnSettings').hidden = true; renderOnboard(); return; }
+  $('#tabs').hidden = false; $('#btnSettings').hidden = false;
+  let r = (location.hash || '#home').slice(1);
+  if (!ROUTES[r]) r = 'home';
+  $$('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === r));
+  stopRec(true);
+  ROUTES[r]();
+  if (Remote.on && (r === 'home' || r === 'halaqa') && Date.now() - Remote.lastPull > 15000) {
+    Remote.pull().then(() => { if ((location.hash || '#home').slice(1) === r && $('#sheet').hidden) ROUTES[r](); }).catch(() => {});
+  }
+  window.scrollTo(0, 0);
+}
+const go = (r) => { if (location.hash === '#' + r) route(); else location.hash = r; };
+const view = (html) => { $('#view').innerHTML = html; };
+
+/* ---------- التسجيل السهل ---------- */
+let onb = { step: 1, name: '', role: 'student', err: '' };
+function renderOnboard() {
+  const st = S.settings, o = onb;
+  const dots = [1, 2, 3].map((n) => `<i class="${n <= o.step ? 'on' : ''}"></i>`).join('');
+  let body = '';
+  if (o.step === 1) {
+    body = `<h1>أهلاً فيك في ${esc(CONFIG.appName)}</h1>
+    <p class="muted">اختاري حجم الخط المريح لعينك. تقدرين تغيرينه بأي وقت.</p>
+    <div class="preview" style="font-size:${QS[st.size]}px">ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِینَ</div>
+    <div class="sizes">${SIZE_NAMES.map((n, i) => `<button data-act="size" data-v="${i}" class="${st.size === i ? 'on' : ''}" style="font-size:${14 + i * 3}px">${n}</button>`).join('')}</div>
+    <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="min-height:60px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>`;
+  } else if (o.step === 2) {
+    body = `<h1>وش اسمك؟</h1>
+    <p class="muted">بس الاسم. ما نحتاج إيميل ولا كلمة مرور.</p>
+    <label class="lbl" for="nm">الاسم</label>
+    <input id="nm" class="inp" autocomplete="given-name" value="${esc(o.name)}" placeholder="مثلاً: زهراء">
+    ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}`;
+  } else {
+    body = `<div class="seg" role="tablist">
+      <button class="${o.role === 'student' ? 'on' : ''}" data-act="onbRole" data-v="student">أنا حافظة</button>
+      <button class="${o.role === 'teacher' ? 'on' : ''}" data-act="onbRole" data-v="teacher">أنا معلمة</button></div>`;
+    if (o.role === 'student') {
+      body += `<h1>انضمي لحلقتك</h1>
+      <p class="muted">اكتبي الرمز اللي عطتك إياه المعلمة (٤ أرقام). أو افتحي رابط الحلقة اللي وصلك في تيليجرام.</p>
+      <input id="code" class="inp code" inputmode="numeric" maxlength="4" autocomplete="one-time-code" aria-label="رمز الحلقة">
+      ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}
+      <button class="btn block" data-act="join">انضمي للحلقة</button>
+      <button class="btn ghost block" data-act="finish">أكمل بدون حلقة الحين</button>`;
+    } else {
+      body += `<h1>أنشئي حلقتك</h1>
+      <label class="lbl" for="gname">اسم الحلقة</label>
+      <input id="gname" class="inp" placeholder="مثلاً: حلقة نور الولاية">
+      <label class="lbl">نوع المجتمع</label>
+      <div class="seg"><button class="on" data-act="gkind" data-v="hifz_tajweed">حفظ وتجويد</button><button data-act="gkind" data-v="hifz">حفظ</button></div>
+      ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}
+      <button class="btn block" data-act="createGroup">أنشئي الحلقة</button>`;
+    }
+  }
+  view(`<section class="onb">
+    <div class="row between"><span class="muted small">الخطوة ${AR(o.step)} من ٣</span></div>
+    <div class="steps">${dots}</div>
+    ${body}
+    <div class="foot">
+      ${o.step > 1 ? '<button class="btn ghost" data-act="onbBack">رجوع</button>' : ''}
+      ${o.step < 3 ? '<button class="btn" data-act="onbNext">التالي</button>' : ''}
+    </div></section>`);
+  const n = $('#nm'); if (n) { n.focus(); n.addEventListener('keydown', (e) => { if (e.key === 'Enter') ACT.onbNext(); }); }
+}
+async function finishOnboard(gid, role) {
+  if (Remote.on) {
+    try { if (!gid) await Remote.saveProfile({ name: onb.name.trim(), role: role || 'student' }); await Remote.pull(); } catch { netErr(); return; }
+    onb = { step: 1, name: '', role: 'student', err: '' }; location.hash = 'home'; route(); return;
+  }
+  S.profile = { id: uid(), name: onb.name.trim(), role: role || 'student', gid: gid || null, at: Date.now() };
+  if (gid && S.groups[gid] && role !== 'teacher') S.groups[gid].members.push({ id: S.profile.id, name: S.profile.name });
+  save(); onb = { step: 1, name: '', role: 'student', err: '' };
+  location.hash = 'home'; route();
+}
+
+/* ---------- الرئيسية ---------- */
+function renderHome() {
+  const p = me(), g = myGroup(), w = wird();
+  const h = new Date().getHours();
+  const hi = h < 12 ? 'صباح الخير' : 'مساء النور';
+  let done = 0; for (let a = w.from; a <= w.to; a++) if (S.mem[`${w.s}:${a}`]) done++;
+  const total = w.to - w.from + 1, pct = Math.round((done / total) * 100);
+  const ms = mastery(mySubs()), last = mySubs().filter((x) => x.grade).slice(-1)[0];
+  let teacherCard = '';
+  if (isTeacher() && g) {
+    const pend = S.subs.filter((x) => x.gid === g.id && x.status === 'pending').length;
+    teacherCard = `<a class="card item" href="#halaqa" style="border-color:var(--gold)">
+      <span class="num">${AR(pend)}</span><span class="grow"><b>تسميعات تنتظر تقييمك</b><br><span class="muted small">${esc(g.name)} · الرمز ${AR(g.code)}</span></span><span aria-hidden="true">‹</span></a>`;
+  }
+  view(`
+  <div class="row between" style="margin-bottom:10px"><div><div class="muted small">${hi}</div><h1 style="margin:0">${esc(p.name)}</h1></div></div>
+  ${teacherCard}
+  <section class="card pri">
+    <div class="row between"><b>ورد اليوم</b><span class="small muted">${g ? esc(g.kind === 'hifz' ? 'مجتمع حفظ' : 'حفظ وتجويد') : 'ورد افتراضي'}</span></div>
+    <h2 style="margin:8px 0 10px;font-size:1.3rem">${rangeLabel(w.s, w.from, w.to)}</h2>
+    <div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
+    <p class="small muted" style="margin:8px 0 14px">حفظتِ ${AR(done)} من ${AR(total)} آيات</p>
+    <div class="grid2"><button class="btn light" data-act="startWird">أكملي الحفظ</button><a class="btn light" href="#recite" style="background:transparent;color:var(--on-pri)">سمّعي الآن</a></div>
+  </section>
+  <div class="grid3" style="margin-bottom:14px">
+    <div class="stat"><b>${AR(streak())}</b><span>يوم مداومة</span></div>
+    <div class="stat"><b>${ms == null ? '—' : AR(ms) + '٪'}</b><span>نسبة الإتقان</span></div>
+    <div class="stat"><b>${AR(memCount())}</b><span>آية محفوظة</span></div>
+  </div>
+  <section class="card"><h3>هذا الأسبوع</h3>
+    <div class="days">${weekDays().map((d) => `<div><i class="${d.on ? 'on' : ''} ${d.today ? 'today' : ''}">${d.on ? '✓' : ''}</i>${d.n}</div>`).join('')}</div>
+  </section>
+  ${last ? `<a class="card item" href="#halaqa"><span class="num">${AR(last.grade.score)}</span><span class="grow"><b>آخر تقييم: ${gradeWord(last.grade.score)}</b><br><span class="muted small">${rangeLabel(last.s, last.from, last.to)}</span></span><span aria-hidden="true">‹</span></a>` : ''}
+  ${!g ? `<section class="card"><h3>ما انضميتِ لحلقة بعد</h3><p class="muted small">اكتبي رمز الحلقة من المعلمة.</p>
+    <div class="row"><input id="code" class="inp code" inputmode="numeric" maxlength="4" style="flex:1" aria-label="رمز الحلقة"><button class="btn" data-act="joinLater">انضمي</button></div></section>` : ''}
+  `);
+}
+
+/* ---------- المصحف ---------- */
+let peek = new Set();
+const MODES = [['show', 'كامل'], ['first', 'أول كلمة'], ['init', 'أوائل الكلمات'], ['hide', 'إخفاء']];
+function ayahInner(s, a, mode, open) {
+  const t = ayahText(s, a);
+  if (mode === 'show' || open) return S.settings.taj && TJ ? colorize(t, anns(s, a)) : esc(t);
+  const words = t.split(' ');
+  if (mode === 'first') return esc(words[0]) + ' <span class="dots">…</span>';
+  if (mode === 'init') return words.map((w) => esc(initials(w))).join(' ');
+  return `<span class="dots">${'•'.repeat(Math.min(8, Math.max(3, Math.round(words.length / 2))))}</span>`;
+}
+function renderMushaf() {
+  const st = S.settings, pg = S.page = Math.min(604, Math.max(1, S.page || 1));
+  const list = Q.pages[pg];
+  const s0 = list[0][0], j = sura(s0).j[list[0][1] - 1];
+  const names = [...new Set(list.map((x) => sura(x[0]).name))].join(' · ');
+  const w = myGroup() ? wird() : null;
+  let html = '', cur = 0;
+  for (const [s, a] of list) {
+    if (s !== cur) {
+      if (cur) html += '</div>';
+      cur = s;
+      if (a === 1) html += `<div class="shead">سورة ${esc(sura(s).name)} · ${sura(s).mk ? 'مكية' : 'مدنية'} · ${AR(sura(s).a.length)} آية</div>` + (s !== 1 && s !== 9 ? '<div class="basmala">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِیمِ</div>' : '');
+      html += `<div class="ayat ${st.lines ? 'lines flow' : ''}">`;
+    }
+    const k = `${s}:${a}`, open = peek.has(k), hidden = st.mode !== 'show' && !open;
+    const inW = w && s === w.s && a >= w.from && a <= w.to;
+    html += `<span class="ayah ${hidden ? 'hid' : ''} ${open && st.mode !== 'show' ? 'peek' : ''}" data-act="ayah" data-k="${k}" ${inW ? 'style="box-shadow:inset 0 -3px 0 var(--gold)"' : ''}>${ayahInner(s, a, st.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button></span> `;
+  }
+  html += '</div>';
+  const hint = st.mode === 'show' ? 'اضغطي على أي آية تفتحين تفسيرها وتدبرها وتجويدها.' : 'اضغطي على الآية تكشفينها، وضغطة ثانية تخفيها. رقم الآية يفتح بطاقتها.';
+  view(`
+  <div class="mbar">
+    <div class="pagenav">
+      <button class="icon-btn" data-act="pg" data-d="-1" aria-label="الصفحة السابقة" ${pg <= 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <button class="title" data-act="index" style="border:0;background:transparent;cursor:pointer;min-height:52px"><b>${esc(names)}</b><span>الجزء ${AR(j)} · الصفحة ${AR(pg)} ▾</span></button>
+      <button class="icon-btn" data-act="pg" data-d="1" aria-label="الصفحة التالية" ${pg >= 604 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="seg" style="margin-top:8px">${MODES.map(([id, l]) => `<button class="${st.mode === id ? 'on' : ''}" data-act="mode" data-v="${id}">${l}</button>`).join('')}</div>
+    <div class="tools">
+      <button class="sizebtn" data-act="fs" data-d="-1" aria-label="تصغير الخط">أ−</button>
+      <span class="small" style="min-width:4.5em;text-align:center;font-weight:700">${SIZE_NAMES[st.size]}</span>
+      <button class="sizebtn" data-act="fs" data-d="1" aria-label="تكبير الخط">أ+</button>
+      <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc">تباين عالي</button>
+      <button class="toggle ${st.taj ? 'on' : ''}" data-act="taj">ألوان التجويد</button>
+      <button class="toggle ${st.lines ? 'on' : ''}" data-act="lines">آية بسطر</button>
+    </div>
+    <p class="hint">${hint}</p>
+  </div>
+  <article class="page" id="page">${html}
+    ${st.taj ? `<div class="legend">${LEGEND.map(([c, l]) => `<span class="tj-${c}">${l}</span>`).join('')}</div>` : ''}
+  </article>
+  <div class="grid2" style="margin-top:12px">
+    <button class="btn ghost" data-act="pg" data-d="-1" ${pg <= 1 ? 'disabled' : ''}>الصفحة السابقة</button>
+    <button class="btn ghost" data-act="pg" data-d="1" ${pg >= 604 ? 'disabled' : ''}>الصفحة التالية</button>
+  </div>`);
+  save();
+  if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
+  bindSwipe($('#page'));
+}
+function bindSwipe(el) {
+  if (!el) return; let x0 = null, y0 = null;
+  el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) turnPage(dx > 0 ? 1 : -1);
+  });
+}
+function turnPage(d) { const n = S.page + d; if (n < 1 || n > 604) return; S.page = n; peek = new Set(); renderMushaf(); window.scrollTo(0, 0); }
+
+/* فهرس المصحف */
+let idxTab = 'surah';
+function openIndex() {
+  const body = () => {
+    if (idxTab === 'surah') return `<div class="surah-search"><input id="sq" class="inp" placeholder="ابحثي باسم السورة" aria-label="بحث"></div>
+      <div class="list" id="slist">${Q.surahs.map((s) => `<button class="item" data-act="goSurah" data-v="${s.n}" data-name="${esc(s.name)}"><span class="num">${AR(s.n)}</span><span class="grow"><b>${esc(s.name)}</b><br><span class="muted small">${s.mk ? 'مكية' : 'مدنية'} · ${AR(s.a.length)} آية</span></span><span class="muted small">ص ${AR(s.p[0])}</span></button>`).join('')}</div>`;
+    if (idxTab === 'juz') return `<div class="grid3">${Array.from({ length: 30 }, (_, i) => i + 1).map((j) => `<button class="btn ghost" data-act="goPage" data-v="${Q.juz[j][2]}">الجزء ${AR(j)}</button>`).join('')}</div>`;
+    return `<label class="lbl" for="pgi">رقم الصفحة (١ – ٦٠٤)</label><div class="row"><input id="pgi" class="inp" type="number" min="1" max="604" inputmode="numeric" style="flex:1;direction:ltr" value="${S.page}"><button class="btn" data-act="goPageInput">اذهبي</button></div>`;
+  };
+  const draw = () => {
+    openSheet(`<div class="seg" style="margin-bottom:12px">${[['surah', 'السور'], ['juz', 'الأجزاء'], ['page', 'صفحة']].map(([id, l]) => `<button class="${idxTab === id ? 'on' : ''}" data-act="idxTab" data-v="${id}">${l}</button>`).join('')}</div>${body()}`);
+    const q = $('#sq');
+    if (q) q.addEventListener('input', () => { const v = q.value.trim(); $$('#slist .item').forEach((b) => { b.hidden = v && !b.dataset.name.includes(v); }); });
+  };
+  openIndex.draw = draw; draw();
+}
+
+/* ---------- بطاقة الآية ---------- */
+let card = { s: 1, a: 1, tab: 'tafsir', book: 'mizan' };
+async function openAyah(s, a, tab) {
+  card.s = s; card.a = a; if (tab) card.tab = tab;
+  if (!TJ && card.tab === 'tajweed') await loadTajweed();
+  const k = `${s}:${a}`, t = ayahText(s, a), tabs = [['tafsir', 'التفسير'], ['tadabbur', 'التدبر'], ['tajweed', 'التجويد']];
+  let body = '';
+  if (card.tab === 'tafsir') {
+    const b = TAFSIRS.find((x) => x.id === card.book) || TAFSIRS[0];
+    body = `<div class="row" style="gap:8px;margin:12px 0">${TAFSIRS.map((x) => `<button class="chip ${x.id === b.id ? 'on' : ''}" data-act="book" data-v="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+      <div class="card"><div class="muted small">${esc(b.kind)}</div><h3>${esc(b.name)}</h3><div id="tafsirBody"><p class="muted">جاري التحميل…</p></div></div>`;
+  } else if (card.tab === 'tadabbur') {
+    const g = myGroup(), w = wird();
+    const q = g && g.question && s === w.s && a >= w.from && a <= w.to ? g.question : '';
+    body = `<div class="card" style="margin-top:12px">${q ? `<div class="muted small">سؤال التدبر من المعلمة</div><h3>${esc(q)}</h3>` : `<h3>وقفة تدبر</h3><p class="muted small">وش استوقفك في هذي الآية؟ وش تبين تطبقين منها اليوم؟</p>`}
+      <label class="lbl" for="refl">تأملك الخاص (يظهر لك وحدك)</label>
+      <textarea id="refl" class="inp">${esc(S.refl[k] || '')}</textarea>
+      <button class="btn block" style="margin-top:10px" data-act="saveRefl" data-k="${k}">احفظي التأمل</button></div>`;
+  } else {
+    const L = anns(s, a), seen = new Set(), rows = [];
+    for (const x of L) {
+      const word = wordsAround(t, x.st, x.en), key = x.rule + '|' + word;
+      if (seen.has(key) || !RULE_INFO[x.rule]) continue; seen.add(key);
+      const [n, c, why] = RULE_INFO[x.rule];
+      rows.push(`<div class="rule tj-${c}"><b>${n}</b><span class="word">${esc(word)}</span><p>${why}</p></div>`);
+    }
+    body = `<p class="muted small" style="margin:12px 0 8px">أحكام هذي الآية. راجعيها قبل التسميع.</p>
+      <div class="stack">${rows.join('') || '<div class="slot">ما فيه أحكام ملوّنة مسجلة لهذي الآية.</div>'}</div>
+      <p class="muted small" style="margin-top:10px">الأحكام مولّدة آلياً من بيانات تجويد مفتوحة، وتراجعها المعلمة. الإظهار والتفخيم والترقيق ما تتلوّن حالياً.</p>`;
+  }
+  const big = card.tab === 'tajweed' ? colorize(t, anns(s, a)) : esc(t);
+  const has = !!S.mem[k];
+  openSheet(`
+    <div class="row between"><b>سورة ${esc(sura(s).name)} · آية ${AR(a)}</b><button class="icon-btn" data-act="close" aria-label="إغلاق">✕</button></div>
+    <div class="ayahbig">${big} <span class="anum" style="font-size:.5em">${AR(a)}</span></div>
+    <div class="grid3" style="margin:10px 0">
+      <button class="btn ghost sm" data-act="ayahNav" data-d="-1" ${a <= 1 ? 'disabled' : ''}>السابقة</button>
+      <button class="btn sm ${has ? '' : 'ghost'}" data-act="memo" data-k="${k}">${has ? '✓ محفوظة' : 'حفظتها'}</button>
+      <button class="btn ghost sm" data-act="ayahNav" data-d="1" ${a >= sura(s).a.length ? 'disabled' : ''}>التالية</button>
+    </div>
+    <div class="seg">${tabs.map(([id, l]) => `<button class="${card.tab === id ? 'on' : ''}" data-act="cardTab" data-v="${id}">${l}</button>`).join('')}</div>
+    ${body}`);
+  if (card.tab === 'tafsir') {
+    const d = await loadTafsir(card.book), el = $('#tafsirBody');
+    if (!el) return;
+    const txt = d && (d[k] || d.ayat?.[k]);
+    el.innerHTML = txt ? `<div class="tafsir-text">${esc(txt)}</div>` : '<div class="slot">نص هذا التفسير ما انضاف بعد.<br>أول ما توصل الملفات المعتمدة ينضاف هنا مقسّم على الآيات.</div>';
+  }
+}
+
+/* ---------- الطبقة المنبثقة ---------- */
+function openSheet(html) {
+  const sh = $('#sheet');
+  sh.innerHTML = `<div class="panel" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  sh.hidden = false; document.body.style.overflow = 'hidden';
+}
+function closeSheet() {
+  const sh = $('#sheet'); if (sh.hidden) return;
+  sh.hidden = true; sh.innerHTML = ''; document.body.style.overflow = '';
+  if (gradeUrl) { URL.revokeObjectURL(gradeUrl); gradeUrl = null; }
+}
+
+/* ---------- التسميع ---------- */
+let rc = { type: 2, s: null, from: null, to: null, state: 'idle', blob: null, url: null, t0: 0, err: '' };
+let recorder = null, recStream = null, recTimer = null;
+function renderRecite() {
+  if (rc.s == null) { const w = wird(); rc.s = w.s; rc.from = w.from; rc.to = w.to; }
+  const T = TYPES[rc.type], sur = sura(rc.s);
+  let recBox = '';
+  if (rc.state === 'idle') {
+    recBox = `<button class="mic" data-act="rec" aria-label="ابدئي التسجيل"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3"/></svg></button>
+      <p style="text-align:center;font-weight:700">اضغطي وابدئي التسميع</p>
+      ${rc.err ? `<div class="card" style="border-color:var(--warn)"><b>${esc(rc.err)}</b>
+        <p class="small muted" style="margin-top:6px">حلول بديلة:</p>
+        <ol class="small" style="margin:0;padding-inline-start:20px"><li>سجّلي بمسجل الصوت في جوالك، وارفعي الملف من الزر تحت.</li><li>أو أرسلي تسميعك كرسالة صوتية لبوت الحلقة في تيليجرام${CONFIG.telegramBot ? '' : ' (يتفعّل قريباً)'}.</li></ol></div>` : ''}
+      <label class="btn ghost block" style="margin-top:6px">ارفعي تسجيل من جوالك<input type="file" accept="audio/*" id="upl" hidden></label>`;
+  } else if (rc.state === 'rec') {
+    recBox = `<button class="mic on" data-act="recStop" aria-label="أنهي التسجيل"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
+      <div class="timer" id="timer">0:00</div><p style="text-align:center;font-weight:700">جاري التسجيل… اضغطي للإنهاء</p>`;
+  } else if (rc.state === 'review') {
+    recBox = `<h3>اسمعي تسميعك قبل الإرسال</h3><audio controls src="${rc.url}"></audio>
+      <div class="grid2"><button class="btn ghost" data-act="recAgain">سجّلي من جديد</button><button class="btn" data-act="send">أرسلي للمعلمة</button></div>`;
+  } else {
+    recBox = `<div style="text-align:center;padding:10px 0"><div style="font-size:3rem" aria-hidden="true">✓</div><h2>وصل تسميعك للمعلمة</h2>
+      <p class="muted">${CONFIG.telegramBot ? 'بيجيك إشعار في تيليجرام أول ما ينزل تقييمك.' : 'تقييمك يطلع لك في صفحة الحلقة أول ما تقيّمه المعلمة.'}</p>
+      <button class="btn ghost" data-act="recAgain">تسميع جديد</button></div>`;
+  }
+  view(`
+  <h1>التسميع</h1>
+  <section class="card">
+    <h3>وش بتسمّعين؟</h3>
+    <label class="lbl" for="rs">السورة</label>
+    <select id="rs" class="inp">${Q.surahs.map((s) => `<option value="${s.n}" ${s.n === rc.s ? 'selected' : ''}>${AR(s.n)}. ${esc(s.name)}</option>`).join('')}</select>
+    <div class="grid2"><div><label class="lbl" for="rf">من آية</label><input id="rf" class="inp" type="number" inputmode="numeric" min="1" max="${sur.a.length}" value="${rc.from}"></div>
+    <div><label class="lbl" for="rt">إلى آية</label><input id="rt" class="inp" type="number" inputmode="numeric" min="1" max="${sur.a.length}" value="${rc.to}"></div></div>
+    <button class="btn ghost sm" style="margin-top:10px" data-act="useWird">ورد اليوم</button>
+  </section>
+  <h3>اختاري وش تبين يتقيّم فيك</h3>
+  <div class="types">${TYPES.map((t, i) => `<button class="type ${rc.type === i ? 'on' : ''}" data-act="rtype" data-v="${i}" aria-pressed="${rc.type === i}"><b>${t.l}</b><span>${t.sub}</span></button>`).join('')}</div>
+  <section class="card" style="margin-top:12px">
+    <div class="row between"><b>على وش تتقيّمين</b><span class="small muted">يقيّمك: ${T.who}</span></div>
+    <ul class="crit">${T.cats.map((c) => `<li>${CATS[c][0]}</li>`).join('')}${T.rules ? '<li>قائمة أحكام كل آية حكماً حكماً</li>' : ''}</ul>
+    ${rc.type >= 2 ? '<button class="btn ghost sm" style="margin-top:10px" data-act="reviewTaj">راجعي أحكام التجويد للآيات قبل ما تبدين</button>' : ''}
+  </section>
+  <section class="card">${recBox}</section>`);
+  const fix = () => {
+    const s = +$('#rs').value, max = sura(s).a.length;
+    if (s !== rc.s) { rc.s = s; rc.from = 1; rc.to = Math.min(max, 5); renderRecite(); return; }
+    rc.from = Math.min(max, Math.max(1, +$('#rf').value || 1));
+    rc.to = Math.min(max, Math.max(rc.from, +$('#rt').value || rc.from));
+  };
+  $('#rs').addEventListener('change', fix); $('#rf').addEventListener('change', fix); $('#rt').addEventListener('change', fix);
+  const up = $('#upl'); if (up) up.addEventListener('change', () => { const f = up.files[0]; if (!f) return; setBlob(f); });
+  if (rc.state === 'rec') tick();
+}
+function setBlob(b) { if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = ''; renderRecite(); }
+async function startRec() {
+  rc.err = '';
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { rc.err = 'المتصفح هنا ما يسمح بالتسجيل.'; renderRecite(); return; }
+  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { rc.err = 'ما قدرنا نفتح المايك. تأكدي إنك سمحتِ للموقع يستخدم المايك.'; renderRecite(); return; }
+  const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
+  const chunks = [];
+  try { recorder = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined); } catch { recorder = new MediaRecorder(recStream); }
+  recorder.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    recStream?.getTracks().forEach((t) => t.stop()); recStream = null; clearInterval(recTimer);
+    if (recorder._cancel) { recorder = null; return; }
+    recorder = null;
+    if (!chunks.length) { rc.state = 'idle'; rc.err = 'التسجيل طلع فاضي. جربي مرة ثانية أو ارفعي ملف.'; renderRecite(); return; }
+    setBlob(new Blob(chunks, { type: chunks[0].type || mime || 'audio/webm' }));
+  };
+  recorder.start(1000); rc.state = 'rec'; rc.t0 = Date.now(); renderRecite();
+}
+function tick() {
+  clearInterval(recTimer);
+  recTimer = setInterval(() => {
+    const s = Math.floor((Date.now() - rc.t0) / 1000), el = $('#timer');
+    if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (s >= 900) recorder?.stop(); // حد ١٥ دقيقة
+  }, 500);
+}
+function stopRec(cancel) {
+  if (recorder && recorder.state !== 'inactive') { if (cancel) { recorder._cancel = true; rc.state = 'idle'; } recorder.stop(); }
+}
+async function sendRec() {
+  const p = me(), id = newId();
+  const sub = { id, uid: p.id, name: p.name, gid: p.gid, type: rc.type, s: rc.s, from: rc.from, to: rc.to, at: Date.now(), status: 'pending' };
+  if (Remote.on) {
+    const b = $('[data-act="send"]'); if (b) { b.disabled = true; b.textContent = 'جاري الإرسال…'; }
+    try { await Remote.sendSub(sub, rc.blob); } catch { netErr(); if (b) { b.disabled = false; b.textContent = 'أرسلي للمعلمة'; } return; }
+  }
+  await AudioStore.put(id, rc.blob);
+  S.subs.push(sub);
+  touchDay(); save();
+  rc.state = 'sent'; if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null;
+  renderRecite();
+}
+async function reviewTaj() {
+  await loadTajweed();
+  const rows = [];
+  for (let a = rc.from; a <= rc.to; a++) {
+    const t = ayahText(rc.s, a), seen = new Set();
+    const items = anns(rc.s, a).filter((x) => RULE_INFO[x.rule]).map((x) => { const w = wordsAround(t, x.st, x.en), k = x.rule + w; if (seen.has(k)) return ''; seen.add(k); const [n, c] = RULE_INFO[x.rule]; return `<span class="badge tj-${c}" style="background:var(--soft);margin:2px">${n}: <span style="font-family:'Amiri Quran',serif;color:var(--ink)">${esc(w)}</span></span>`; }).join('');
+    rows.push(`<div class="card"><div class="ayahbig" style="font-size:calc(var(--q) * .9)">${colorize(t, anns(rc.s, a))} <span class="anum">${AR(a)}</span></div><div style="margin-top:8px">${items || '<span class="muted small">ما فيه أحكام ملوّنة.</span>'}</div></div>`);
+  }
+  openSheet(`<div class="row between"><b>أحكام التجويد · ${esc(sura(rc.s).name)}</b><button class="icon-btn" data-act="close" aria-label="إغلاق">✕</button></div>
+    <div class="legend" style="margin-bottom:10px">${LEGEND.map(([c, l]) => `<span class="tj-${c}">${l}</span>`).join('')}</div>${rows.join('')}`);
+}
+
+/* ---------- الحلقة ---------- */
+let hTab = 'subs';
+function subCard(x, teacher) {
+  const g = x.grade;
+  return `<button class="item" data-act="${teacher ? 'grade' : 'mySub'}" data-v="${x.id}">
+    <span class="num">${g ? AR(g.score) : '…'}</span>
+    <span class="grow"><b>${teacher ? esc(x.name) + ' · ' : ''}${TYPES[x.type].l}</b><br><span class="muted small">${rangeLabel(x.s, x.from, x.to)} · ${new Date(x.at).toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' })}</span></span>
+    <span class="badge ${g ? 'ok' : 'wait'}">${g ? gradeWord(g.score) : 'بانتظار التقييم'}</span></button>`;
+}
+function renderHalaqa() {
+  const g = myGroup();
+  if (!g) {
+    view(`<h1>الحلقة</h1><section class="card"><h3>انضمي لحلقتك</h3><p class="muted">اكتبي الرمز اللي عطتك إياه المعلمة.</p>
+      <input id="code" class="inp code" inputmode="numeric" maxlength="4" aria-label="رمز الحلقة"><button class="btn block" style="margin-top:10px" data-act="joinLater">انضمي</button></section>
+      <section class="card"><h3>أنتِ معلمة؟</h3><p class="muted small">أنشئي حلقة وشاركي رمزها مع الحافظات.</p><button class="btn ghost block" data-act="becomeTeacher">أنشئي حلقة</button></section>`);
+    return;
+  }
+  if (!isTeacher()) {
+    const subs = mySubs().slice().reverse(), rep = report(me().id);
+    view(`<h1>${esc(g.name)}</h1><p class="muted">${g.kind === 'hifz' ? 'مجتمع حفظ' : 'مجتمع حفظ وتجويد'} · المعلمة ${esc(g.teacher)}</p>
+      <section class="card pri"><b>الورد الحالي</b><h2 style="margin:6px 0">${rangeLabel(g.wird.s, g.wird.from, g.wird.to)}</h2>
+      ${g.question ? `<p class="small" style="margin:0">سؤال التدبر: ${esc(g.question)}</p>` : ''}</section>
+      ${reportCard(rep, 'تقريرك هذا الأسبوع')}
+      <h3>تسميعاتي</h3><div class="list">${subs.map((x) => subCard(x, false)).join('') || '<div class="empty">ما سمّعتِ للحين. ابدئي من صفحة التسميع.</div>'}</div>`);
+    return;
+  }
+  const subs = S.subs.filter((x) => x.gid === g.id);
+  const tabs = [['subs', 'التسميعات'], ['members', 'الحافظات'], ['wird', 'الورد'], ['reports', 'التقارير'], ['invite', 'الدعوة']];
+  let body = '';
+  if (hTab === 'subs') {
+    const pend = subs.filter((x) => x.status === 'pending'), done = subs.filter((x) => x.status !== 'pending').reverse();
+    body = `<h3>بانتظار تقييمك (${AR(pend.length)})</h3><div class="list">${pend.map((x) => subCard(x, true)).join('') || '<div class="empty">ما فيه تسميعات جديدة.</div>'}</div>
+      ${done.length ? `<h3 style="margin-top:16px">تم تقييمها</h3><div class="list">${done.map((x) => subCard(x, true)).join('')}</div>` : ''}`;
+  } else if (hTab === 'members') {
+    const ms = members(g);
+    body = `<p class="muted small">الترتيب على الإتقان والمداومة، مو على الكمية.</p><div class="list">${ms.map((m) => `<div class="item"><span class="num">${esc(m.name.slice(0, 1))}</span><span class="grow"><b>${esc(m.name)}</b><br><span class="muted small">${AR(m.count)} تسميع</span></span><b>${m.ms == null ? '—' : AR(m.ms) + '٪'}</b></div>`).join('') || '<div class="empty">ما انضمت حافظات للحين. شاركي رمز الحلقة من تبويب «الدعوة».</div>'}</div>`;
+  } else if (hTab === 'wird') {
+    const w = g.wird;
+    body = `<section class="card"><h3>ورد الحلقة</h3>
+      <label class="lbl" for="ws">السورة</label><select id="ws" class="inp">${Q.surahs.map((s) => `<option value="${s.n}" ${s.n === w.s ? 'selected' : ''}>${AR(s.n)}. ${esc(s.name)}</option>`).join('')}</select>
+      <div class="grid2"><div><label class="lbl" for="wf">من آية</label><input id="wf" class="inp" type="number" min="1" value="${w.from}"></div><div><label class="lbl" for="wt">إلى آية</label><input id="wt" class="inp" type="number" min="1" value="${w.to}"></div></div>
+      <label class="lbl" for="wq">سؤال التدبر للورد (اختياري)</label><textarea id="wq" class="inp" placeholder="سؤال يطلع للحافظات في تبويب التدبر لآيات الورد">${esc(g.question || '')}</textarea>
+      <button class="btn block" style="margin-top:12px" data-act="saveWird">احفظي الورد</button></section>`;
+  } else if (hTab === 'reports') {
+    const ms = members(g);
+    body = `<p class="muted small">تقرير أولي محسوب من تقييمات آخر ٧ أيام. التقرير الذكي بأسلوب الحفظ المتقن يتفعّل بعد ربط الذكاء الاصطناعي.</p>
+      ${ms.map((m) => reportCard(report(m.id), m.name)).join('') || '<div class="empty">التقارير تطلع بعد أول تقييم.</div>'}`;
+  } else {
+    const link = CONFIG.telegramBot ? `https://t.me/${CONFIG.telegramBot}?start=${g.code}` : '';
+    const msg = `السلام عليكم، انضمي لـ${g.name} في تطبيق ${CONFIG.appName}.\nرمز الحلقة: ${g.code}${link ? '\n' + link : ''}`;
+    body = `<section class="card" style="text-align:center"><p class="muted">رمز الحلقة</p><div class="bigcode">${esc(g.code)}</div>
+      <p class="small muted">الحافظة تكتب هذا الرمز عند التسجيل. ما تحتاج إيميل ولا كلمة مرور.</p>
+      <button class="btn block" data-act="copy" data-v="${esc(msg)}">انسخي رسالة الدعوة</button>
+      <p class="small muted" style="margin-top:10px">${link ? 'رابط تيليجرام: ' + esc(link) : 'رابط الدعوة عبر تيليجرام يتفعّل بعد إنشاء البوت.'}</p></section>
+      <h3>معاينة رسائل البوت في تيليجرام</h3>
+      <div class="tg"><small>للحافظة · قبل موعد الورد</small>تذكير بوردك اليوم: ${rangeLabel(g.wird.s, g.wird.from, g.wird.to)}.</div>
+      <div class="tg"><small>للحافظة · بعد التقييم</small>نزل تقييم تسميعك. افتحي التطبيق تشوفين الملاحظات.</div>
+      <div class="tg"><small>للمعلمة · كل خميس</small>ملخص الأسبوع جاهز: كم حافظة سمّعت، ومين تحتاج متابعة.</div>
+      <div class="tg"><small>لصاحبة المشروع · قبل ٣٠ يوم و٧ أيام من أي سداد سنوي</small>تذكير سداد سنوي: الاشتراك يتجدد قريباً.</div>`;
+  }
+  view(`<h1>${esc(g.name)}</h1><p class="muted">${g.kind === 'hifz' ? 'مجتمع حفظ' : 'مجتمع حفظ وتجويد'} · الرمز ${AR(g.code)}</p>
+    <div class="row" style="gap:8px;margin-bottom:14px">${tabs.map(([id, l]) => `<button class="chip ${hTab === id ? 'on' : ''}" data-act="hTab" data-v="${id}">${l}</button>`).join('')}</div>${body}`);
+}
+function members(g) {
+  const map = new Map();
+  (g.members || []).forEach((m) => map.set(m.id, { id: m.id, name: m.name }));
+  S.subs.filter((x) => x.gid === g.id).forEach((x) => { if (!map.has(x.uid)) map.set(x.uid, { id: x.uid, name: x.name }); });
+  return [...map.values()].map((m) => { const ss = S.subs.filter((x) => x.uid === m.id && x.gid === g.id); return { ...m, count: ss.length, ms: mastery(ss) }; })
+    .sort((a, b) => (b.ms ?? -1) - (a.ms ?? -1));
+}
+function report(userId) {
+  const since = Date.now() - 7 * 864e5;
+  const ss = S.subs.filter((x) => x.uid === userId && x.at >= since);
+  const graded = ss.filter((x) => x.grade);
+  const days = new Set(ss.map((x) => ymd(new Date(x.at)))).size;
+  const cats = {}, weak = {};
+  graded.forEach((x) => {
+    Object.entries(x.grade.counts || {}).forEach(([c, n]) => { cats[c] = (cats[c] || 0) + n; });
+    (x.grade.words || []).forEach((w) => { const k = w.split(':').slice(0, 2).join(':'); weak[k] = (weak[k] || 0) + 1; });
+    (x.grade.rules || []).forEach((r) => { const k = r.split('|')[0]; weak[k] = (weak[k] || 0) + 1; });
+  });
+  const topCats = Object.entries(cats).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const weakAyat = Object.entries(weak).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k.split(':').map(Number));
+  const plan = [];
+  if (weakAyat.length) plan.push(`كرري ${weakAyat.map(([s, a]) => `${sura(s).name} ${AR(a)}`).join('، ')} ثلاث مرات قبل النوم لمدة ٣ أيام، ثم سمّعيها مربوطة بالآية اللي قبلها.`);
+  if (cats.mutash) plan.push('اكتبي المواضع المتشابهة اللي تخلطين بينها جنب بعض، وقارني الفرق قبل كل تسميع.');
+  if ((cats.madd || 0) + (cats.ghunna || 0) + (cats.tafkhim || 0) + (cats.makharij || 0) > 0) plan.push('راجعي بطاقة التجويد لآيات الورد قبل التسميع الجاي.');
+  if (cats.hes) plan.push('اقرئي الورد بصوت مسموع مرتين يومياً لين يصير بدون توقف.');
+  if (!plan.length && graded.length) plan.push('ثابتة ما شاء الله. كملي الورد الجديد وراجعي القديم مرة بالأسبوع.');
+  return { count: ss.length, graded: graded.length, days, avg: mastery(graded), topCats, weakAyat, plan };
+}
+function reportCard(r, title) {
+  if (!r.count) return `<section class="card"><h3>${esc(title)}</h3><p class="muted small">ما فيه تسميعات هذا الأسبوع للحين.</p></section>`;
+  return `<section class="card"><div class="row between"><h3 style="margin:0">${esc(title)}</h3><span class="badge">آخر ٧ أيام</span></div>
+    <div class="grid3" style="margin:12px 0"><div class="stat"><b>${r.avg == null ? '—' : AR(r.avg) + '٪'}</b><span>إتقان</span></div><div class="stat"><b>${AR(r.days)} / ٧</b><span>أيام تسميع</span></div><div class="stat"><b>${AR(r.topCats.reduce((t, [, n]) => t + n, 0))}</b><span>ملاحظة</span></div></div>
+    ${r.topCats.length ? `<p class="small"><b>أكثر الملاحظات:</b> ${r.topCats.map(([c, n]) => `${CATS[c][0]} (${AR(n)})`).join('، ')}</p>` : ''}
+    ${r.weakAyat.length ? `<p class="small"><b>مواضع تحتاج تثبيت:</b> ${r.weakAyat.map(([s, a]) => `${esc(sura(s).name)} ${AR(a)}`).join('، ')}</p>` : ''}
+    ${r.plan.length ? `<p class="small"><b>خطة المراجعة:</b> ${r.plan.map(esc).join(' ')}</p>` : `<p class="small muted">${AR(r.count - r.graded)} تسميع بانتظار التقييم.</p>`}</section>`;
+}
+
+/* ---------- شاشة التقييم (للمعلمة) ---------- */
+let gr = null, gradeUrl = null;
+async function openGrade(id, readonly) {
+  const x = S.subs.find((y) => y.id === id); if (!x) return;
+  if (!gr || gr.id !== id) gr = { id, counts: { ...(x.grade?.counts || {}) }, words: new Set(x.grade?.words || []), rules: new Set(x.grade?.rules || []), note: x.grade?.note || '' };
+  const T = TYPES[x.type];
+  if (T.rules) await loadTajweed();
+  let blob = await AudioStore.get(id);
+  if (!blob && Remote.on && x.audio) blob = await Remote.audio(x.audio).catch(() => null);
+  if (gradeUrl) URL.revokeObjectURL(gradeUrl);
+  gradeUrl = blob ? URL.createObjectURL(blob) : null;
+  drawGrade(x, readonly);
+}
+function scoreOf(x) {
+  const T = TYPES[x.type];
+  let d = T.cats.reduce((t, c) => t + (gr.counts[c] || 0) * CATS[c][1], 0);
+  if (T.rules) d += gr.rules.size;
+  return Math.max(0, 100 - d);
+}
+function drawGrade(x, ro) {
+  const T = TYPES[x.type];
+  let ayat = '';
+  for (let a = x.from; a <= x.to; a++) {
+    const words = ayahText(x.s, a).split(' ');
+    ayat += words.map((w, i) => { const k = `${x.s}:${a}:${i}`; return isMark(w) ? esc(w) : `<span class="w ${ro ? '' : 'tap'} ${gr.words.has(k) ? 'err' : ''}" ${ro ? '' : `data-act="word" data-k="${k}"`}>${esc(w)}</span>`; }).join(' ') + ` <span class="anum">${AR(a)}</span> `;
+  }
+  let rules = '';
+  if (T.rules) {
+    for (let a = x.from; a <= x.to; a++) {
+      const t = ayahText(x.s, a), seen = new Set();
+      anns(x.s, a).forEach((r) => {
+        if (!RULE_INFO[r.rule]) return; const w = wordsAround(t, r.st, r.en), k = `${x.s}:${a}|${r.rule}|${r.st}`, dk = r.rule + w; if (seen.has(dk)) return; seen.add(dk);
+        rules += `<label class="check"><input type="checkbox" ${gr.rules.has(k) ? 'checked' : ''} ${ro ? 'disabled' : ''} data-rule="${esc(k)}"><span><b class="tj-${RULE_INFO[r.rule][1]}">${RULE_INFO[r.rule][0]}</b> · آية ${AR(a)}<br><span class="word">${esc(w)}</span></span></label>`;
+      });
+    }
+  }
+  const sc = scoreOf(x);
+  openSheet(`
+    <div class="row between"><b>${ro ? 'تقييمك' : 'تقييم ' + esc(x.name)}</b><button class="icon-btn" data-act="close" aria-label="إغلاق">✕</button></div>
+    <p class="muted small">${TYPES[x.type].l} · ${rangeLabel(x.s, x.from, x.to)}</p>
+    ${gradeUrl ? `<audio controls src="${gradeUrl}"></audio>` : '<p class="muted small">التسجيل الصوتي غير متوفر على هذا الجهاز.</p>'}
+    <div class="row between" style="margin:8px 0"><div><div class="score" id="score">${AR(sc)}</div><div class="small muted" id="scoreW">${gradeWord(sc)}</div></div>
+    ${ro ? '' : '<span class="small muted" style="max-width:55%">اضغطي على الكلمة اللي فيها خطأ عشان تتلوّن للحافظة.</span>'}</div>
+    <div class="ayahbig" style="text-align:right;font-size:calc(var(--q) * .95)">${ayat}</div>
+    <h3 style="margin-top:14px">الملاحظات حسب نوع التقييم</h3>
+    ${T.cats.map((c) => `<div class="counter"><span class="grow">${CATS[c][0]}<br><span class="small muted">−${AR(CATS[c][1])} لكل مرة</span></span>
+      ${ro ? '' : `<button data-act="cnt" data-c="${c}" data-d="-1" aria-label="أقل">−</button>`}<output id="c_${c}">${AR(gr.counts[c] || 0)}</output>${ro ? '' : `<button data-act="cnt" data-c="${c}" data-d="1" aria-label="أكثر">+</button>`}</div>`).join('')}
+    ${T.rules ? `<h3 style="margin-top:14px">قائمة أحكام الآيات</h3><p class="small muted">علّمي الحكم اللي ما انضبط (−١ لكل حكم).</p>${rules || '<p class="muted small">ما فيه أحكام مسجلة.</p>'}` : ''}
+    <label class="lbl" for="gnote">ملاحظة للحافظة</label>
+    <textarea id="gnote" class="inp" ${ro ? 'readonly' : ''}>${esc(gr.note)}</textarea>
+    ${ro ? '' : '<button class="btn block" style="margin-top:12px" data-act="saveGrade">اعتمدي التقييم</button>'}`);
+  $$('#sheet [data-rule]').forEach((c) => c.addEventListener('change', () => { c.checked ? gr.rules.add(c.dataset.rule) : gr.rules.delete(c.dataset.rule); updScore(x); }));
+  const n = $('#gnote'); if (n && !ro) n.addEventListener('input', () => { gr.note = n.value; });
+}
+function updScore(x) { const sc = scoreOf(x); $('#score').textContent = AR(sc); $('#scoreW').textContent = gradeWord(sc); }
+
+/* ---------- الإعدادات ---------- */
+function renderSettings() {
+  const st = S.settings, p = me();
+  $$('#tabs a').forEach((a) => a.classList.remove('on'));
+  view(`<h1>الإعدادات</h1>
+  <section class="card"><h3>حجم الخط</h3>
+    <div class="preview" style="font-size:${QS[st.size]}px;margin-bottom:10px">ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِینَ</div>
+    <div class="sizes">${SIZE_NAMES.map((n, i) => `<button data-act="size" data-v="${i}" class="${st.size === i ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="margin-top:10px;min-height:56px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>
+    <p class="small muted" style="margin-top:8px">تقدرين بعد تكبّرين الصفحة بإصبعين.</p></section>
+  <section class="card"><h3>اسمك</h3><div class="row"><input id="pname" class="inp" style="flex:1" value="${esc(p.name)}" aria-label="الاسم"><button class="btn" data-act="saveName">احفظي</button></div></section>
+  ${Remote.on ? `<section class="card"><h3>حسابك</h3><p class="small muted">بياناتك محفوظة في قاعدة البيانات ومربوطة بهذا الجهاز والمتصفح. لا تمسحين بيانات المتصفح عشان ما يضيع حسابك.</p></section>` : `<section class="card"><h3>تجربة التطبيق</h3><p class="small muted">لين نربط قاعدة البيانات، كل شي محفوظ في هذا الجهاز. بدّلي بين واجهة الحافظة والمعلمة عشان تجربين الدورة كاملة: سمّعي كحافظة، وبعدين قيّمي كمعلمة.</p>
+    <div class="seg"><button class="${!isTeacher() ? 'on' : ''}" data-act="role" data-v="student">واجهة الحافظة</button><button class="${isTeacher() ? 'on' : ''}" data-act="role" data-v="teacher">واجهة المعلمة</button></div></section>`}
+  <section class="card"><h3>أضيفيه للشاشة الرئيسية</h3>
+    <p class="small"><b>آيفون:</b> افتحي الرابط في Safari ← زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</p>
+    <p class="small" style="margin:0"><b>أندرويد:</b> افتحي الرابط في Chrome ← القائمة ⋮ ← «تثبيت التطبيق».</p></section>
+  <section class="card"><details class="about"><summary>عن التطبيق والمصادر</summary>
+    <p class="small">نص المصحف: الرسم العثماني برواية حفص، وترقيم صفحات المصحف المدني (٦٠٤ صفحة).</p>
+    <p class="small">بيانات التجويد الملونة: مشروع quran-tajweed المفتوح (رخصة CC BY 4.0)، ومولّدة آلياً فتراجعها المعلمة.</p>
+    <p class="small">التفاسير: تنضاف من الملفات المعتمدة بعد التأكد من الأذونات.</p></details></section>
+  <button class="btn ghost block" data-act="reset" style="border-color:var(--bad);color:var(--bad)">${Remote.on ? 'اخرجي من الحساب على هذا الجهاز' : 'امسحي بيانات هذا الجهاز'}</button>
+  <div id="resetBox"></div>`);
+}
+
+/* ---------- الأحداث ---------- */
+const ACT = {
+  size: (el) => { S.settings.size = +el.dataset.v; save(); applyLook(); me() ? route() : renderOnboard(); },
+  hc: () => { S.settings.hc = !S.settings.hc; save(); applyLook(); me() ? (location.hash === '#mushaf' ? renderMushaf() : route()) : renderOnboard(); },
+  onbNext: () => {
+    if (onb.step === 2) { const v = ($('#nm')?.value || '').trim(); onb.name = v; if (!v) { onb.err = 'اكتبي اسمك عشان تعرفك المعلمة.'; renderOnboard(); return; } }
+    onb.err = ''; onb.step++; renderOnboard();
+  },
+  onbBack: () => { onb.err = ''; onb.step--; renderOnboard(); },
+  onbRole: (el) => { onb.role = el.dataset.v; onb.err = ''; renderOnboard(); },
+  gkind: (el) => { $$('[data-act="gkind"]').forEach((b) => b.classList.toggle('on', b === el)); },
+  join: async (el) => {
+    const c = ($('#code')?.value || '').trim();
+    if (!/^\d{4}$/.test(c)) { onb.err = 'الرمز ٤ أرقام.'; renderOnboard(); return; }
+    if (Remote.on) {
+      el.disabled = true;
+      try { await Remote.saveProfile({ name: onb.name.trim(), role: 'student' }); const gid = await Remote.join(c); if (!gid) { onb.err = 'ما لقينا حلقة بهالرمز. تأكدي منه مع المعلمة.'; renderOnboard(); return; } finishOnboard(gid, 'student'); } catch { el.disabled = false; netErr(); }
+      return;
+    }
+    const g = Object.values(S.groups).find((x) => x.code === c);
+    if (!g) { onb.err = 'ما لقينا حلقة بهالرمز. تأكدي منه مع المعلمة.'; renderOnboard(); return; }
+    finishOnboard(g.id, 'student');
+  },
+  finish: () => finishOnboard(null, 'student'),
+  createGroup: async () => {
+    const name = ($('#gname')?.value || '').trim();
+    if (!name) { onb.err = 'اكتبي اسم الحلقة.'; renderOnboard(); return; }
+    const kind = $('[data-act="gkind"].on')?.dataset.v || 'hifz_tajweed';
+    if (Remote.on) { try { const gid = await Remote.createGroup(name, kind, onb.name.trim()); hTab = 'invite'; finishOnboard(gid, 'teacher'); } catch { netErr(); } return; }
+    const id = uid();
+    S.groups[id] = { id, name, kind, code: newCode(), teacher: onb.name.trim(), wird: { s: 1, from: 1, to: 7 }, question: '', members: [] };
+    finishOnboard(id, 'teacher');
+  },
+  joinLater: async () => {
+    const c = ($('#code')?.value || '').trim();
+    if (Remote.on) {
+      try { const gid = await Remote.join(c); if (!gid) { toast('ما لقينا حلقة بهالرمز'); return; } await Remote.pull(); toast('انضميتِ لـ' + (myGroup()?.name || 'الحلقة')); route(); } catch { netErr(); }
+      return;
+    }
+    const g = Object.values(S.groups).find((x) => x.code === c);
+    if (!g) { toast('ما لقينا حلقة بهالرمز'); return; }
+    S.profile.gid = g.id; if (!g.members.some((m) => m.id === me().id)) g.members.push({ id: me().id, name: me().name });
+    save(); toast('انضميتِ لـ' + g.name); route();
+  },
+  becomeTeacher: () => {
+    openSheet(`<h2>أنشئي حلقة</h2><label class="lbl" for="gname">اسم الحلقة</label><input id="gname" class="inp">
+      <label class="lbl">نوع المجتمع</label><div class="seg"><button class="on" data-act="gkind" data-v="hifz_tajweed">حفظ وتجويد</button><button data-act="gkind" data-v="hifz">حفظ</button></div>
+      <button class="btn block" style="margin-top:12px" data-act="createGroup2">أنشئي</button>`);
+  },
+  createGroup2: async () => {
+    const name = ($('#gname')?.value || '').trim(); if (!name) { toast('اكتبي اسم الحلقة'); return; }
+    const id = uid(), kind = $('#sheet [data-act="gkind"].on')?.dataset.v || 'hifz_tajweed';
+    if (Remote.on) { try { await Remote.createGroup(name, kind, me().name); await Remote.pull(); closeSheet(); hTab = 'invite'; go('halaqa'); } catch { netErr(); } return; }
+    S.groups[id] = { id, name, kind, code: newCode(), teacher: me().name, wird: { s: 1, from: 1, to: 7 }, question: '', members: [] };
+    S.profile.gid = id; S.profile.role = 'teacher'; save(); closeSheet(); hTab = 'invite'; go('halaqa');
+  },
+  startWird: () => { const w = wird(); S.page = ayahPage(w.s, w.from); S.settings.mode = 'first'; peek = new Set(); save(); go('mushaf'); },
+  pg: (el) => turnPage(+el.dataset.d),
+  mode: (el) => { S.settings.mode = el.dataset.v; peek = new Set(); save(); renderMushaf(); },
+  fs: (el) => { S.settings.size = Math.max(0, Math.min(3, S.settings.size + +el.dataset.d)); save(); applyLook(); renderMushaf(); },
+  taj: () => { S.settings.taj = !S.settings.taj; save(); renderMushaf(); },
+  lines: () => { S.settings.lines = !S.settings.lines; save(); renderMushaf(); },
+  ayah: (el) => {
+    const k = el.dataset.k, [s, a] = k.split(':').map(Number);
+    if (S.settings.mode === 'show') { openAyah(s, a); return; }
+    peek.has(k) ? peek.delete(k) : peek.add(k);
+    if (!S.act[ymd()]) touchDay();
+    const sp = $(`.ayah[data-k="${k}"]`), open = peek.has(k);
+    sp.classList.toggle('hid', !open); sp.classList.toggle('peek', open);
+    sp.innerHTML = `${ayahInner(s, a, S.settings.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button>`;
+  },
+  card: (el) => { const [s, a] = el.dataset.k.split(':').map(Number); openAyah(s, a); },
+  index: () => openIndex(),
+  idxTab: (el) => { idxTab = el.dataset.v; openIndex.draw(); },
+  goSurah: (el) => { S.page = sura(+el.dataset.v).p[0]; peek = new Set(); closeSheet(); go('mushaf'); },
+  goPage: (el) => { S.page = +el.dataset.v; peek = new Set(); closeSheet(); go('mushaf'); },
+  goPageInput: () => { const v = +$('#pgi').value; if (v >= 1 && v <= 604) { S.page = v; peek = new Set(); closeSheet(); go('mushaf'); } else toast('من ١ إلى ٦٠٤'); },
+  close: () => closeSheet(),
+  cardTab: (el) => openAyah(card.s, card.a, el.dataset.v),
+  book: (el) => { card.book = el.dataset.v; openAyah(card.s, card.a); },
+  ayahNav: (el) => openAyah(card.s, card.a + +el.dataset.d),
+  memo: (el) => { const k = el.dataset.k; if (S.mem[k]) delete S.mem[k]; else { S.mem[k] = Date.now(); touchDay(); } save(); Remote.pushUD(); openAyah(card.s, card.a); },
+  saveRefl: (el) => { S.refl[el.dataset.k] = $('#refl').value; save(); Remote.pushUD(); toast('انحفظ تأملك'); },
+  rtype: (el) => { rc.type = +el.dataset.v; renderRecite(); },
+  useWird: () => { const w = wird(); rc.s = w.s; rc.from = w.from; rc.to = w.to; renderRecite(); },
+  reviewTaj: () => reviewTaj(),
+  rec: () => startRec(),
+  recStop: () => stopRec(false),
+  recAgain: () => { if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null; rc.state = 'idle'; rc.err = ''; renderRecite(); },
+  send: () => sendRec(),
+  hTab: (el) => { hTab = el.dataset.v; renderHalaqa(); },
+  grade: (el) => { gr = null; openGrade(el.dataset.v, false); },
+  mySub: (el) => { const x = S.subs.find((y) => y.id === el.dataset.v); if (!x?.grade) { toast('بانتظار تقييم المعلمة'); return; } gr = null; openGrade(x.id, true); },
+  word: (el) => { const k = el.dataset.k; gr.words.has(k) ? gr.words.delete(k) : gr.words.add(k); el.classList.toggle('err'); },
+  cnt: (el) => { const c = el.dataset.c, x = S.subs.find((y) => y.id === gr.id); gr.counts[c] = Math.max(0, (gr.counts[c] || 0) + +el.dataset.d); $('#c_' + c).textContent = AR(gr.counts[c]); updScore(x); },
+  saveGrade: async () => {
+    const x = S.subs.find((y) => y.id === gr.id);
+    const grade = { score: scoreOf(x), counts: gr.counts, words: [...gr.words], rules: [...gr.rules], note: gr.note, at: Date.now() };
+    if (Remote.on) { try { await Remote.grade(x.id, grade); } catch { netErr(); return; } }
+    x.grade = grade; x.status = 'graded'; save(); closeSheet(); toast('اعتمدتِ التقييم'); renderHalaqa();
+  },
+  saveWird: async () => {
+    const g = myGroup(), s = +$('#ws').value, max = sura(s).a.length;
+    const f = Math.min(max, Math.max(1, +$('#wf').value || 1)), t = Math.min(max, Math.max(f, +$('#wt').value || f));
+    const wirdV = { s, from: f, to: t }, q = $('#wq').value.trim();
+    if (Remote.on) { try { await Remote.saveGroup(g.id, { wird: wirdV, question: q }); } catch { netErr(); return; } }
+    g.wird = wirdV; g.question = q; save(); toast('انحفظ الورد'); renderHalaqa();
+  },
+  copy: async (el) => { try { await navigator.clipboard.writeText(el.dataset.v); toast('انسخت الرسالة'); } catch { openSheet(`<h3>انسخي الرسالة</h3><textarea class="inp" readonly>${esc(el.dataset.v)}</textarea><button class="btn block" style="margin-top:10px" data-act="close">تم</button>`); } },
+  saveName: async () => { const v = $('#pname').value.trim(); if (!v) return; if (Remote.on) { try { await Remote.saveProfile({ name: v }); } catch { netErr(); return; } } S.profile.name = v; save(); toast('انحفظ الاسم'); },
+  role: (el) => {
+    const r = el.dataset.v;
+    if (r === 'teacher' && !myGroup()) { ACT.becomeTeacher(); return; }
+    S.profile.role = r; const g = myGroup();
+    if (r === 'student' && g && !g.members.some((m) => m.id === me().id)) g.members.push({ id: me().id, name: me().name });
+    save(); toast(r === 'teacher' ? 'صرتِ بواجهة المعلمة' : 'صرتِ بواجهة الحافظة'); renderSettings();
+  },
+  reset: () => { $('#resetBox').innerHTML = '<div class="card" style="margin-top:10px;border-color:var(--bad)"><p><b>متأكدة؟</b> بينمسح كل شي في هذا الجهاز: الاسم والحلقة والتسميعات.</p><div class="grid2"><button class="btn ghost" data-act="resetNo">لا</button><button class="btn warn" data-act="resetYes">امسحي</button></div></div>'; },
+  resetNo: () => { $('#resetBox').innerHTML = ''; },
+  resetYes: async () => { for (const x of S.subs) await AudioStore.del(x.id); S = fresh(); save(); if (Remote.on) { LS.set('auth', null); Remote.auth = null; } applyLook(); onb = { step: 1, name: '', role: 'student', err: '' }; location.hash = ''; route(); }
+};
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (el) { if (el.disabled) return; e.preventDefault(); ACT[el.dataset.act]?.(el, e); return; }
+  if (e.target.id === 'sheet') closeSheet();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeSheet();
+  if (location.hash === '#mushaf' && $('#sheet').hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) {
+    if (e.key === 'ArrowLeft') turnPage(1); if (e.key === 'ArrowRight') turnPage(-1);
+  }
+});
+$('#btnSettings').addEventListener('click', () => go('settings'));
+window.addEventListener('hashchange', route);
+
+/* ---------- التشغيل ---------- */
+applyLook();
+(async () => {
+  try { await loadQuran(); } catch { view('<div class="empty">ما قدرنا نحمّل المصحف. تأكدي من الاتصال وحدّثي الصفحة.</div>'); return; }
+  if (await Remote.ping()) {
+    Remote.on = true;
+    const saved = LS.get('state_r', null), look = S.settings;
+    S = Object.assign(fresh(), saved || {}); S.settings = Object.assign(fresh().settings, saved?.settings || look);
+    applyLook();
+    if (LS.get('auth', null)) { try { await Remote.pull(); } catch { /* نكمل بالنسخة المحفوظة */ } }
+    else S.profile = null;
+  }
+  route();
+})();
+if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* غير متاح هنا */ } }
+}
