@@ -1,10 +1,10 @@
 // يخزن الموقع والمصحف عشان يشتغل بدون نت.
 // الملفات الصغيرة (الصفحة والكود): من الشبكة أولاً عشان أي تحديث يوصل فوراً، والمخزن احتياط بدون نت.
 // الملفات الكبيرة (نموذج المستمع والمصحف): من المخزن أولاً، وفي مخزن ثابت ما ينمسح مع كل تحديث.
-const V = 'dinyah-v19';
+const V = 'dinyah-v21';
 const BIG = 'dinyah-big-1';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'data/tafsir/index.json', 'icons/icon-192.png'];
-const isBig = (u) => /\.(onnx|wasm)$|data\/(quran|tajweed)\.json$/.test(new URL(u).pathname);
+const isBig = (u) => /\.(onnx|wasm|otf)$|data\/(quran|tajweed)\.json$/.test(new URL(u).pathname);
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V && k !== BIG).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

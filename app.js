@@ -674,12 +674,17 @@ function recLines() {
   if (from === 1 && out[0].t !== 'h') out.unshift({ t: 'h', s, p: out[0].p });
   return out;
 }
+/* تهيئة النص لخط المجمع: التنوين المتتابع بحركات التنوين العادية */
+const qf = (w) => w.replace(/[\u08F0-\u08F2]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x08F0 + 0x064B))
+  /* الياء: منقوطة وسط الكلمة، وغير منقوطة في آخرها كما في المصحف */
+  .replace(/\u06CC(?=[\u064B-\u065F\u0670\u06D6-\u06ED]*[\u0620-\u064A\u066E-\u06D3])/g, '\u064A').replace(/\u06CC/g, '\u0649')
+  .replace(/\u06DF/g, '\u06E0').replace(/\u0305/g, '').replace(/\u08F3/g, '\u06E5');
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.6 4.1 4.8-.9-.9 4.8 4.1 2.6-4.1 2.6.9 4.8-4.8-.9L12 22.5l-2.6-4.1-4.8.9.9-4.8L1.4 12l4.1-2.6-.9-4.8 4.8.9z"/><circle cx="12" cy="12" r="4.2"/></svg>';
 function recitePanel(done) {
   const ws = rangeWords(rc.s, rc.from, rc.to), hk = new Set(rc.hints.map((h) => h.k)), all = rc.type === 0;
   const J = new Map(ws.map((x, j) => [`${x.a}:${x.i}`, j]));
   const word = (x, j) => {
-    const txt = esc(x.w) + (x.mk ? `<span class="wm">${esc(x.mk)}</span>` : '');
+    const txt = esc(qf(x.w)) + (x.mk ? `<span class="wm">${esc(x.mk)}</span>` : '');
     if (j == null) return `<span class="ctx">${txt}</span>`;
     const k = `${rc.s}:${x.a}:${x.i}`;
     if (all || done || j < rc.pos) return `<span class="w ${hk.has(k) ? 'hint' : rc.marks?.[j] || ''}${!done && !all && j === rc.pos - 1 ? ' now' : ''}">${txt}</span>`;
@@ -699,7 +704,7 @@ function recitePanel(done) {
     if (l.t === 'h') html += `<div class="sh"><span>${STAR}<b>سورة ${esc(sura(l.s).name)}</b>${STAR}</span></div>`;
     else if (l.t === 'b') {
       const bw = ws.filter((x) => x.a === 0);
-      html += `<div class="ml mb">${bw.length ? bw.map((x) => word(x, J.get(`0:${x.i}`))).join(' ') : `<span class="ctx">${esc(BASMALA)}</span>`}</div>`;
+      html += `<div class="ml mb">${bw.length ? bw.map((x) => word(x, J.get(`0:${x.i}`))).join(' ') : `<span class="ctx">${esc(qf(BASMALA))}</span>`}</div>`;
     } else {
       const last = l.items[l.items.length - 1], c = l.p <= 2 || (last.end && last.a === sura(last.s).a.length);
       html += `<div class="ml ${c ? 'c' : 'j'}">${l.items.map((x) => {
