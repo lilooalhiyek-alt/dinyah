@@ -636,7 +636,7 @@ function recitePanel(done) {
   ws.forEach((x, j) => {
     const k = `${rc.s}:${x.a}:${x.i}`, shown = done || j < rc.pos;
     const am = rc.marks?.[j] || '';
-    html += shown ? `<span class="w ${hk.has(k) ? 'hint' : am}">${esc(x.w)}</span>` : '<span class="hid" aria-hidden="true">•••</span>';
+    html += shown ? `<span class="w ${hk.has(k) ? 'hint' : am}${!done && j === rc.pos - 1 ? ' now' : ''}">${esc(x.w)}</span>` : rc.peek && !done ? `<span class="w peek">${esc(x.w)}</span>` : `<span class="hid" aria-hidden="true" style="width:${Math.max(1.4, [...x.w.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')].length * 0.42).toFixed(2)}em"></span>`;
     if (ws[j + 1]?.a !== x.a) html += x.a ? ` <span class="anum">${AR(x.a)}</span>` : '<br>';
     html += ' ';
   });
@@ -650,15 +650,25 @@ const Follow = {
   ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
   load() {
     if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
-    try { this.w = new Worker('live/follow-worker.js?v=6', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
+    try { this.w = new Worker('live/follow-worker.js?v=7', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
     this.w.onmessage = (e) => this.msg(e.data);
     this.w.onerror = () => { if (!this.ready) { this.err = 'load'; this.ui(); } };
     this.w.postMessage({ type: 'load' });
   },
   msg(m) {
     if (m.type === 'progress') { this.p = m.p; this.ui(); }
-    else if (m.type === 'ready') { this.ready = true; this.ui(); }
-    else if (m.type === 'error') { if (!this.ready) { this.err = 'load'; this.ui(); } else if (this.on) this.halt(); }
+    else if (m.type === 'ready') {
+      this.ready = true; this.ui();
+      /* بدأت التسجيل قبل اكتمال التحميل: نشغّل المتابعة الآن من حيث وصلت */
+      if (rc.state === 'rec' && recStream && rc.type !== 0 && !this.on) {
+        const ws = rangeWords(rc.s, rc.from, rc.to);
+        this.start(recStream, ws, rc.pos).then((ok) => { if (ok) renderRecite(); });
+      }
+    }
+    else if (m.type === 'error') {
+      if (!this.ready) { this.err = 'load'; this.ui(); }
+      else if (this.on) { this.halt(); const n = $('#liveNote'); if (n) { n.textContent = 'توقفت المتابعة التلقائية بسبب خطأ، أكملي بالأزرار. (' + String(m.msg || '').slice(0, 60) + ')'; n.className = 'livenote bad'; } }
+    }
     else if (m.type === 'words') this.words = m.words;
     else if (m.type === 'state') {
       if (m.final) { this.lastFinal = m; const ws = this.waiters; this.waiters = []; ws.forEach((f) => f(m)); }
@@ -727,6 +737,7 @@ function onFollow(m) {
   rc.marks = rc.marks || [];
   m.marks.forEach((x, i) => { const c = MARK_CLS[x[0]]; if (c) rc.marks[Follow.tok(i, ws.length)] = c; });
   if (pos > rc.pos) { rc.pos = pos; refreshPanel(); }
+  const en = $('#errN'); if (en) en.textContent = AR(errCount());
   const cur = m.marks[m.ptr], note = $('#liveNote');
   Follow.lvl = Math.max(Follow.lvl, m.level || 0);
   if (note) {
@@ -768,12 +779,28 @@ function renderRecite() {
         <p class="small muted" style="margin-top:6px">حلول بديلة:</p>
         <ol class="small" style="margin:0;padding-inline-start:20px"><li>تأكدي من السماح للموقع باستخدام الميكروفون (في الآيفون: الإعدادات ← Safari ← الميكروفون ← سماح)، ثم حاولي مرة أخرى.</li><li>أو أرسلي تسميعك كرسالة صوتية لبوت الحلقة في تيليجرام${CONFIG.telegramBot ? '' : ' (يتفعّل قريباً)'}.</li></ol></div>` : ''}`;
   } else if (rc.state === 'rec') {
-    recBox = `<button class="mic on" data-act="recStop" aria-label="أنهي التسجيل"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
-      <div class="timer" id="timer">0:00</div><p style="text-align:center;font-weight:700">جاري التسجيل… اضغطي للإنهاء</p>
-      ${recitePanel(false)}
-      ${rc.type === 0 ? '' : `${Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : ''}<p class="small muted" style="text-align:center">${Follow.on ? 'تظهر الكلمات وحدها كلما قرأتِها. وإن توقفتِ فاضغطي «تلميح»، وإن لم تظهر الآية فاضغطي «أتممتُ الآية».' : 'كلما أتممتِ آية اضغطي «أتممتُ الآية» لتظهر أمامكِ، وإن توقفتِ فاضغطي «تلميح».'}</p>
-      <div class="grid2"><button class="btn ghost" data-act="hint">تلميح (الكلمة التالية)</button><button class="btn" data-act="ayahDone">أتممتُ الآية</button></div>
-      <p class="small muted" style="text-align:center" id="hintN">التلميحات: ${AR(rc.hints.length)} · كل تلميح يُحتسب في التقييم</p>`}`;
+    /* شاشة التسجيل بكامل الصفحة: الآيات كصفحة مصحف، والأدوات في شريط سفلي، وزر الإنهاء يمين الأسفل */
+    const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+    const EYE = rc.peek ? '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
+    recBox = `<div class="recfs" role="dialog" aria-modal="true" aria-label="التسميع">
+      <div class="rf-top"><b>سورة ${esc(sur.name)}</b><span class="small muted">${rc.from === rc.to ? 'الآية ' + AR(rc.from) : 'الآيات ' + AR(rc.from) + ' – ' + AR(rc.to)} · ${T.l}</span></div>
+      <div class="rf-page">${recitePanel(false)}</div>
+      ${rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
+      <div class="rf-bar">
+        <button class="rf-stop" data-act="recStop" aria-label="إنهاء التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/></svg></button>
+        <div class="rf-left">
+          <div class="rf-stats">
+            <span class="pill rec"><i></i><span id="timer">0:00</span></span>
+            ${rc.type === 0 ? '' : `<span class="pill" title="التلميحات">تلميح <b id="hintN">${AR(rc.hints.length)}</b></span><span class="pill" title="ملاحظات المتابعة">ملاحظات <b id="errN">${AR(errCount())}</b></span>`}
+          </div>
+          ${rc.type === 0 ? '<p class="small muted" style="margin:6px 0 0">اقرئي من الآيات أمامكِ، واضغطي الزر عند الانتهاء.</p>' : `<div class="rf-tools">
+            <button class="tool ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}">${ic(EYE)}<span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></button>
+            <button class="tool" data-act="hint">${ic('<path d="M15 6l-6 6 6 6"/>')}<span>تلميح</span></button>
+            <button class="tool" data-act="ayahDone">${ic('<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>')}<span>الآية</span></button>
+          </div>`}
+        </div>
+      </div>
+    </div>`;
   } else if (rc.state === 'review') {
     recBox = `<h3>اسمعي تسميعك قبل الإرسال</h3><audio controls src="${rc.url}"></audio>
       ${rc.type === 0 ? '' : `${recitePanel(true)}${autoSummary()}<p class="small muted">${rc.hints.length ? `استخدمتِ ${AR(rc.hints.length)} تلميح (الكلمات الملوّنة بالذهبي)، وستطّلع عليها المعلمة.` : 'لم تستخدمي أي تلميح، أحسنتِ 👏'}</p>`}
@@ -819,7 +846,9 @@ function renderRecite() {
   $('#rs').addEventListener('change', fix); $('#rf').addEventListener('change', fix); $('#rt').addEventListener('change', fix);
   if (rc.state === 'rec') tick();
   if (rc.type !== 0) Follow.load();
+  document.body.classList.toggle('rfs', rc.state === 'rec');
 }
+const errCount = () => (rc.marks || []).filter(Boolean).length;
 function autoSummary() {
   const au = rc.auto; if (!au) return '';
   const n = au.omit.length + au.sub.length;
@@ -855,14 +884,15 @@ async function startRec() {
   };
   /* البسملة مكتوبة ظاهرة في أول السورة ولا يُشترط قولها (قرار ليلى ١٠ ديسمبر) */
   const ws0 = rangeWords(rc.s, rc.from, rc.to), off = ws0.filter((x) => x.a === 0).length;
-  recorder.start(1000); rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false;
+  recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false;
   if (rc.type !== 0) await Follow.start(recStream, ws0, off);
   rc.state = 'rec'; renderRecite();
 }
 function refreshPanel() {
   const old = $('#rv'); if (!old) return;
   const t = document.createElement('div'); t.innerHTML = recitePanel(false); old.replaceWith(t.firstElementChild);
-  const n = $('#hintN'); if (n) n.textContent = `التلميحات: ${AR(rc.hints.length)} · كل تلميح يُحتسب في التقييم`;
+  const n = $('#hintN'); if (n) n.textContent = AR(rc.hints.length);
+  const e = $('#errN'); if (e) e.textContent = AR(errCount());
   const last = [...document.querySelectorAll('#rv .w')].pop(); if (last) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function tick() {
@@ -878,7 +908,7 @@ function stopRec(cancel) {
 }
 async function sendRec() {
   const p = me(), id = newId();
-  const sub = { id, uid: p.id, name: p.name, gid: p.gid, type: rc.type, s: rc.s, from: rc.from, to: rc.to, at: Date.now(), status: 'pending', hints: rc.type === 0 ? [] : rc.hints.slice(), meta: { practice: pracCount(), dur: rc.dur || 0, ...(rc.auto && rc.type !== 0 ? { auto: rc.auto } : {}) } };
+  const sub = { id, uid: p.id, name: p.name, gid: p.gid, type: rc.type, s: rc.s, from: rc.from, to: rc.to, at: Date.now(), status: 'pending', hints: rc.type === 0 ? [] : rc.hints.slice(), meta: { practice: pracCount(), dur: rc.dur || 0, ...(rc.peeks ? { peeks: rc.peeks } : {}), ...(rc.auto && rc.type !== 0 ? { auto: rc.auto } : {}) } };
   if (Remote.on) {
     const b = $('[data-act="send"]'); if (b) { b.disabled = true; b.textContent = 'جاري الإرسال…'; }
     try { await Remote.sendSub(sub, rc.blob); } catch { netErr(); if (b) { b.disabled = false; b.textContent = 'نعم، اعتمدي وأرسلي'; } return; }
@@ -1298,6 +1328,7 @@ const ACT = {
     rc.hints.push({ k: `${rc.s}:${x.a}:${x.i}`, w: x.w, t: Math.round((Date.now() - rc.t0) / 100) / 10 });
     rc.pos++; Follow.hint(); refreshPanel();
   },
+  peek: () => { rc.peek = !rc.peek; if (rc.peek) rc.peeks = (rc.peeks || 0) + 1; renderRecite(); },
   ayahDone: () => {
     const ws = rangeWords(rc.s, rc.from, rc.to); if (rc.pos >= ws.length) { toast('أتممتِ المقطع كاملاً'); return; }
     const a = ws[rc.pos].a, p0 = rc.pos; while (rc.pos < ws.length && ws[rc.pos].a === a) rc.pos++;
