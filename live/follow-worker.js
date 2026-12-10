@@ -1,0 +1,66 @@
+// يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
+import * as ort from './vendor/ort.wasm.bundle.min.mjs';
+import { FollowSession, Resampler, buildWords } from './follow-core.js?v=1';
+
+ort.env.wasm.numThreads = 1;
+ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
+
+let model = null, sess = null, rs = null, timer = null;
+
+async function fetchWithProgress(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('تعذر تحميل النموذج (' + r.status + ')');
+  const total = +r.headers.get('content-length') || 18850806;
+  if (!r.body) return new Uint8Array(await r.arrayBuffer());
+  const reader = r.body.getReader(); const parts = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; postMessage({ type: 'progress', p: Math.min(1, got / total) }); }
+  const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+async function infer(data, frames) {
+  const out = await model.run({ x: new ort.Tensor('float32', data, [1, frames, 80]), x_lens: new ort.Tensor('int64', BigInt64Array.from([BigInt(frames)]), [1]) });
+  const lp = out.log_probs;
+  return { lp: lp.data, T: Number(out.log_probs_len.data[0]), V: lp.dims[2] };
+}
+function snapshot(final) {
+  const t = sess.tr;
+  postMessage({ type: 'state', final: !!final, ptr: t.ptr, done: t.done, marks: t.marks.map((m) => [m.st, m.said, m.hes, m.rep]), ms: sess.ms, level: sess.level, report: final ? t.report() : null,
+    heard: sess.hyps.map((h) => h.w).join(' ') });
+}
+async function loop() {
+  if (!sess) return;
+  try { const r = await sess.tick(false); if (r && sess) snapshot(false); if (sess && sess.base0.done) { sess._replay(true); snapshot(true); sess = null; return; } }
+  catch (e) { postMessage({ type: 'error', msg: String(e && e.message || e) }); }
+  timer = setTimeout(loop, 120);
+}
+onmessage = async (ev) => {
+  const m = ev.data;
+  try {
+    if (m.type === 'load') {
+      const t0 = Date.now();
+      const bytes = await fetchWithProgress(new URL('./model/quran-asr-tiny.int8.onnx', import.meta.url).href);
+      model = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      // تسخين
+      await infer(new Float32Array(100 * 80), 100);
+      postMessage({ type: 'ready', ms: Date.now() - t0 });
+    } else if (m.type === 'start') {
+      const words = buildWords(m.ayahs, m.firstAyah || 1);
+      sess = new FollowSession(words, infer);
+      rs = new Resampler(m.sampleRate);
+      postMessage({ type: 'words', words: words.map((w) => ({ disp: w.disp, ayah: w.ayah, last: w.last })) });
+      clearTimeout(timer); loop();
+    } else if (m.type === 'audio') {
+      if (sess) sess.push(rs.push(m.pcm));
+    } else if (m.type === 'hint') {
+      if (sess) { sess.hint(); snapshot(false); }
+    } else if (m.type === 'stop') {
+      clearTimeout(timer);
+      if (sess) {
+        const s = sess; sess = null;
+        while (s.busy) await new Promise((r) => setTimeout(r, 30));
+        try { await s.tick(true); } catch (e) {}
+        s._replay(true); sess = s; snapshot(true); sess = null;
+      }
+    }
+  } catch (e) { postMessage({ type: 'error', msg: String(e && e.message || e) }); }
+};
