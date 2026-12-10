@@ -176,3 +176,9 @@ html.hc .tg small{color:#9FB9C8}
 details.about summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
 .surah-search{position:sticky;top:73px;background:var(--bg);padding:6px 0 10px;z-index:3}
 @media (max-width:380px){.types{grid-template-columns:1fr}.sizes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* لوحة التسميع */
+.rv{text-align:right;margin:12px 0;max-height:46vh;overflow:auto}
+.rv .hid{color:var(--line);letter-spacing:2px;font-family:system-ui}
+.w.hint{background:rgba(138,100,22,.18);color:var(--gold);text-decoration:underline dotted var(--gold) 2px}
+html.hc .w.hint{background:#3a2f00;color:#FFD54A}
