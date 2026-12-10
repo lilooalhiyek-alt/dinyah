@@ -5,7 +5,7 @@ const CONFIG = {
   appName: 'مثاني',
   supabaseUrl: 'https://gbyudwryjoprrzcbffif.supabase.co',
   supabaseAnonKey: 'sb_publishable_hnvlK5COp72xZ1p_c4-E5Q_fuMlKyZW',  // المفتاح العام فقط، مو مفتاح الخدمة
-  telegramBot: ''       // اسم البوت بعد إنشائه من BotFather
+  telegramBot: 'mathani_quran_bot'   // بوت التنبيهات والتقارير
 };
 
 /* ---------- أدوات صغيرة ---------- */
@@ -107,7 +107,7 @@ const Remote = {
     if (!r.ok) throw new Error(t);
     return t ? JSON.parse(t) : null;
   },
-  mapGroup: (g) => ({ id: g.id, name: g.name, kind: g.kind, code: g.code, teacher: g.teacher_name || '', wird: g.wird, question: g.question || '', members: [] }),
+  mapGroup: (g) => ({ id: g.id, name: g.name, kind: g.kind, code: g.code, teacher: g.teacher_name || '', wird: g.wird, question: g.question || '', remindHour: g.remind_hour ?? 17, members: [] }),
   mapSub: (x, names) => ({ id: x.id, uid: x.user_id, name: names[x.user_id] || '', gid: x.group_id, type: x.type, s: x.surah, from: x.from_ayah, to: x.to_ayah, at: Date.parse(x.created_at), status: x.status, grade: x.grade || undefined, audio: x.audio_path, hints: x.hints || [], meta: x.meta || {} }),
   async pull() {
     await this.session();
@@ -120,6 +120,7 @@ const Remote = {
       const [g] = await this.q(`dn_groups?id=eq.${p.group_id}&select=*`);
       if (g) {
         S.groups[g.id] = this.mapGroup(g);
+        S.comps = (await this.q(`dn_competitions?group_id=eq.${g.id}&select=*&order=created_at.desc`).catch(() => [])).map(this.mapComp);
         if (g.teacher_id === p.id) {
           const ms = await this.q(`dn_profiles?group_id=eq.${g.id}&select=id,name`);
           ms.forEach((m) => { names[m.id] = m.name; });
@@ -143,6 +144,15 @@ const Remote = {
       this.q('dn_user_data?on_conflict=user_id', 'POST', { user_id: S.profile.id, memorized: S.mem, reflections: S.refl, activity: S.act, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal').catch(() => {});
     }, 1500);
   },
+  mapComp: (c) => ({ id: c.id, gid: c.group_id, title: c.title, period: c.period, start: Date.parse(c.starts_at), end: Date.parse(c.ends_at), members: c.members || [], crit: c.criteria || {} }),
+  async createComp(c) {
+    const [r] = await this.q('dn_competitions', 'POST', { id: c.id, group_id: c.gid, title: c.title, period: c.period, starts_at: new Date(c.start).toISOString(), ends_at: new Date(c.end).toISOString(), members: c.members, criteria: c.crit }, 'return=representation');
+    return this.mapComp(r);
+  },
+  async endComp(id) { await this.q(`dn_competitions?id=eq.${id}`, 'PATCH', { ends_at: new Date().toISOString() }, 'return=minimal'); },
+  async compStats(id) { return await this.q('rpc/dn_comp_stats', 'POST', { p_id: id }); },
+  async tgToken() { const r = await this.q('rpc/dn_tg_link_token', 'POST', {}); return typeof r === 'string' ? r : r?.token || ''; },
+  async tgLinked() { return (await this.q('rpc/dn_tg_linked', 'POST', {})) === true; },
   async savePhone(phone) {
     await this.session();
     await this.q('dn_contacts?on_conflict=user_id', 'POST', { user_id: this.uid, phone, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal');
@@ -423,6 +433,7 @@ async function finishOnboard(gid, role) {
 
 /* ---------- الرئيسية ---------- */
 function renderHome() {
+  refreshTg(() => { if ((location.hash || '#home').slice(1) === 'home' && $('#sheet').hidden) renderHome(); });
   const p = me(), g = myGroup(), w = wird();
   const h = new Date().getHours();
   const hi = h < 12 ? 'صباح الخير' : 'مساء الخير';
@@ -438,6 +449,7 @@ function renderHome() {
   view(`
   <div class="row between" style="margin-bottom:10px"><div><div class="muted small">${hi}</div><h1 style="margin:0">${esc(p.name)}</h1></div></div>
   ${teacherCard}
+  ${tgCard(true)}
   <section class="card pri">
     <div class="row between"><b>ورد اليوم</b><span class="small muted">${g ? esc(g.kind === 'hifz' ? 'مجتمع حفظ' : 'حفظ وتجويد') : 'ورد افتراضي'}</span></div>
     <h2 style="margin:8px 0 10px;font-size:1.3rem">${rangeLabel(w.s, w.from, w.to)}</h2>
@@ -766,9 +778,97 @@ function subCard(x, teacher) {
   const g = x.grade;
   return `<button class="item" data-act="${teacher ? 'grade' : 'mySub'}" data-v="${x.id}">
     <span class="num">${g ? AR(g.score) : '…'}</span>
-    <span class="grow"><b>${teacher ? esc(x.name) + ' · ' : ''}${TYPES[x.type].l}</b><br><span class="muted small">${rangeLabel(x.s, x.from, x.to)} · ${new Date(x.at).toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' })}${x.meta?.practice ? ` · تدرّبت ${AR(x.meta.practice)} ${x.meta.practice === 1 ? 'مرة' : 'مرات'}` : ''}${x.hints?.length ? ` · ${AR(x.hints.length)} تلميح` : ''}</span></span>
+    <span class="grow"><b>${teacher ? esc(x.name) + ' · ' : ''}${TYPES[x.type].l}</b><br><span class="muted small">${rangeLabel(x.s, x.from, x.to)} · ${new Date(x.at).toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' })}${x.meta?.practice ? ` · تدرّبت ${AR(x.meta.practice)} ${x.meta.practice === 1 ? 'مرة' : 'مرات'}` : ''}${x.hints?.length ? ` · ${AR(x.hints.length)} تلميح` : ''}${x.meta?.source === 'telegram' ? ' · عبر تيليجرام' : ''}</span></span>
     <span class="badge ${g ? 'ok' : 'wait'}">${g ? gradeWord(g.score) : 'بانتظار التقييم'}</span></button>`;
 }
+/* ---------- ربط تيليجرام ---------- */
+let tgState = { linked: null, at: 0 };
+function refreshTg(rerender) {
+  if (!Remote.on || !CONFIG.telegramBot || Date.now() - tgState.at < 15000) return;
+  tgState.at = Date.now();
+  Remote.tgLinked().then((v) => { const ch = v !== tgState.linked; tgState.linked = v; if (ch && rerender) rerender(); }).catch(() => {});
+}
+function tgCard(compact) {
+  if (!Remote.on || !CONFIG.telegramBot) return '';
+  if (tgState.linked) return compact ? '' : `<section class="card"><h3>تيليجرام</h3><p style="margin:0"><b>مربوط ✅</b> ستصلكِ التذكيرات والتقارير في تيليجرام بإذن الله.</p></section>`;
+  if (tgState.linked == null && compact) return '';
+  return `<section class="card tgcard"><h3>استلمي التذكيرات والتقارير في تيليجرام</h3>
+    <p class="small muted">ضغطة واحدة: يفتح تيليجرام، ثم اضغطي «ابدأ» (Start) ويُربط حسابكِ.</p>
+    <button class="btn block" data-act="tgLink">ربط تيليجرام</button>
+    <p class="small muted" style="margin-top:8px">أو افتحي البوت @${CONFIG.telegramBot} وشاركي رقم جوالكِ المسجّل هنا.</p></section>`;
+}
+
+/* ---------- المنافسات ---------- */
+const PERIODS = { day: ['يومية', 1], week: ['أسبوعية', 7], month: ['شهرية', 30], year: ['سنوية', 365] };
+const CRIT = { progress: ['التقدّم في الحفظ', '١٠ نقاط لكل آية متقنة (حسب درجة التقييم)'], sessions: ['مرات التسميع', '٣ نقاط لكل محاولة تدريب أو تسميع نهائي'], duration: ['مدة التسميع', 'نقطة لكل دقيقة تسميع'] };
+let compBoards = {}, compDraft = null;
+function compEnd(period) {
+  const d = new Date();
+  if (period === 'day') { d.setHours(23, 59, 59, 0); return d.getTime(); }
+  return Date.now() + PERIODS[period][1] * 864e5;
+}
+const compPts = (r, c) => (c.crit.progress ? Math.round(r.ayat * 10) : 0) + (c.crit.sessions ? (r.sessions + r.practice) * 3 : 0) + (c.crit.duration ? Math.floor(r.dur / 60) : 0);
+function compLocalStats(c) {
+  const g = S.groups[c.gid]; if (!g) return [];
+  return members(g).filter((m) => !c.members.length || c.members.includes(m.id)).map((m) => {
+    const ss = S.subs.filter((x) => x.uid === m.id && x.gid === c.gid && x.at >= c.start && x.at < c.end);
+    return { user_id: m.id, name: m.name, sessions: ss.length, practice: ss.reduce((t, x) => t + (x.meta?.practice || 0), 0),
+      ayat: ss.reduce((t, x) => t + (x.to - x.from + 1) * ((x.grade?.score || 0) / 100), 0), dur: ss.reduce((t, x) => t + (x.meta?.dur || 0), 0) };
+  });
+}
+async function loadBoards(list) {
+  const need = list.filter((c) => !compBoards[c.id] || Date.now() - compBoards[c.id].at > 20000);
+  if (!need.length) return false;
+  for (const c of need) {
+    let rows = [];
+    if (Remote.on) { try { rows = await Remote.compStats(c.id); } catch { rows = compBoards[c.id]?.rows || []; } } else rows = compLocalStats(c);
+    compBoards[c.id] = boardOf(c, rows);
+  }
+  return true;
+}
+function timeLeft(c) {
+  const ms = c.end - Date.now(); if (ms <= 0) return 'انتهت';
+  const d = Math.round(ms / 864e5), h = Math.ceil(ms / 36e5);
+  return ms >= 864e5 ? `تنتهي بعد ${AR(d)} ${d === 1 ? 'يوم' : d === 2 ? 'يومين' : d <= 10 ? 'أيام' : 'يوماً'}` : h >= 1 ? `تنتهي بعد ${AR(h)} ساعة` : 'تنتهي خلال أقل من ساعة';
+}
+function compCard(c, teacher) {
+  const b = compBoards[c.id], ended = c.end <= Date.now(), myId = me()?.id;
+  const medal = (i) => ['🥇', '🥈', '🥉'][i] || AR(i + 1);
+  const rows = b ? b.rows.map((r, i) => `<div class="crow ${r.user_id === myId ? 'me' : ''}"><span class="rank">${medal(i)}</span><span class="grow"><b>${esc(r.name)}</b><br><span class="small muted">${c.crit.progress ? `${AR(Math.round(r.ayat))} آية متقنة · ` : ''}${c.crit.sessions ? `${AR(r.sessions + r.practice)} تسميع · ` : ''}${c.crit.duration ? `${AR(Math.floor(r.dur / 60))} دقيقة` : ''}</span></span><b class="pts">${AR(r.pts)}<small> نقطة</small></b></div>`).join('') || '<p class="muted small">لا توجد مشاركات بعد.</p>' : '<p class="muted small">جاري حساب النقاط…</p>';
+  const winner = ended && b?.rows[0]?.pts ? `<p class="winner">🏆 الفائزة: ${esc(b.rows[0].name)}، بارك الله فيها</p>` : '';
+  return `<section class="card comp ${ended ? 'ended' : ''}"><div class="row between"><b>${esc(c.title)}</b><span class="badge ${ended ? '' : 'ok'}">${PERIODS[c.period][0]}</span></div>
+    <p class="small muted" style="margin:4px 0 8px">${timeLeft(c)} · ${Object.keys(CRIT).filter((k) => c.crit[k]).map((k) => CRIT[k][0]).join('، ')}</p>
+    ${winner}<div class="board">${rows}</div>
+    ${teacher && !ended ? `<button class="btn ghost sm" style="margin-top:10px" data-act="endComp" data-v="${c.id}">إنهاء المنافسة الآن</button>` : ''}</section>`;
+}
+function compsFor(g, teacher) {
+  const all = (S.comps || []).filter((c) => c.gid === g.id);
+  return teacher ? all : all.filter((c) => !c.members.length || c.members.includes(me().id));
+}
+const boardOf = (c, rows) => ({ at: Date.now(), rows: rows.map((r) => ({ ...r, ayat: +r.ayat || 0, pts: compPts({ ...r, ayat: +r.ayat || 0 }, c) })).sort((a, b) => b.pts - a.pts) });
+function renderCompsInto(list, teacher) {
+  if (!Remote.on) list.forEach((c) => { compBoards[c.id] = boardOf(c, compLocalStats(c)); });
+  else loadBoards(list).then((ch) => { if (ch && (location.hash || '#home').slice(1) === 'halaqa' && $('#sheet').hidden) renderHalaqa(); });
+  const act = list.filter((c) => c.end > Date.now()), old = list.filter((c) => c.end <= Date.now()).slice(0, 5);
+  return act.map((c) => compCard(c, teacher)).join('') + (old.length ? `<h3 style="margin-top:16px">منافسات منتهية</h3>${old.map((c) => compCard(c, teacher)).join('')}` : '');
+}
+function openNewComp() {
+  const g = myGroup(), ms = members(g);
+  compDraft = compDraft || { title: 'منافسة الأسبوع', period: 'week', members: ms.map((m) => m.id), crit: { progress: true, sessions: true, duration: true } };
+  const d = compDraft;
+  openSheet(`<div class="row between"><b>منافسة جديدة</b><button class="icon-btn" data-act="close" aria-label="إغلاق">✕</button></div>
+    <label class="lbl" for="ctitle">اسم المنافسة</label><input id="ctitle" class="inp" value="${esc(d.title)}">
+    <label class="lbl">المدة</label><div class="seg">${Object.entries(PERIODS).map(([k, [l]]) => `<button class="${d.period === k ? 'on' : ''}" data-act="compPer" data-v="${k}">${l}</button>`).join('')}</div>
+    <label class="lbl" style="margin-top:12px">طريقة احتساب النقاط</label>
+    ${Object.entries(CRIT).map(([k, [l, h]]) => `<label class="check"><input type="checkbox" data-crit="${k}" ${d.crit[k] ? 'checked' : ''}><span><b>${l}</b><br><span class="small muted">${h}</span></span></label>`).join('')}
+    <label class="lbl" style="margin-top:12px">المشاركات (${AR(ms.length)})</label>
+    ${ms.length ? ms.map((m) => `<label class="check"><input type="checkbox" data-mem="${m.id}" ${d.members.includes(m.id) ? 'checked' : ''}><span>${esc(m.name)}</span></label>`).join('') : '<p class="muted small">لم تنضمّ أي حافظة بعد. ستشمل المنافسة كل من تنضم لاحقاً.</p>'}
+    <button class="btn block" style="margin-top:14px" data-act="saveComp">ابدئي المنافسة</button>`);
+  $('#ctitle').addEventListener('input', (e) => { d.title = e.target.value; });
+  $$('#sheet [data-crit]').forEach((x) => x.addEventListener('change', () => { d.crit[x.dataset.crit] = x.checked; }));
+  $$('#sheet [data-mem]').forEach((x) => x.addEventListener('change', () => { const id = x.dataset.mem; d.members = x.checked ? [...new Set([...d.members, id])] : d.members.filter((y) => y !== id); }));
+}
+const hourLabel = (h) => `${AR(h % 12 === 0 ? 12 : h % 12)}:٠٠ ${h < 12 ? (h < 5 ? 'فجراً' : 'صباحاً') : h < 15 ? 'ظهراً' : h < 18 ? 'عصراً' : 'مساءً'}`;
 function renderHalaqa() {
   const g = myGroup();
   if (!g) {
@@ -782,12 +882,13 @@ function renderHalaqa() {
     view(`<h1>${esc(g.name)}</h1><p class="muted">${g.kind === 'hifz' ? 'مجتمع حفظ' : 'مجتمع حفظ وتجويد'} · المعلمة ${esc(g.teacher)}</p>
       <section class="card pri"><b>الورد الحالي</b><h2 style="margin:6px 0">${rangeLabel(g.wird.s, g.wird.from, g.wird.to)}</h2>
       ${g.question ? `<p class="small" style="margin:0">سؤال التدبر: ${esc(g.question)}</p>` : ''}</section>
+      ${(() => { const cs = compsFor(g, false); return cs.length ? `<h3>المنافسات</h3>${renderCompsInto(cs, false)}` : ''; })()}
       ${reportCard(rep, 'تقريرك هذا الأسبوع')}
       <h3>تسميعاتي</h3><div class="list">${subs.map((x) => subCard(x, false)).join('') || '<div class="empty">لم تسمّعي بعد. ابدئي من صفحة التسميع.</div>'}</div>`);
     return;
   }
   const subs = S.subs.filter((x) => x.gid === g.id);
-  const tabs = [['subs', 'التسميعات'], ['members', 'الحافظات'], ['wird', 'الورد'], ['reports', 'التقارير'], ['invite', 'الدعوة']];
+  const tabs = [['subs', 'التسميعات'], ['members', 'الحافظات'], ['wird', 'الورد'], ['comp', 'المنافسات'], ['reports', 'التقارير'], ['invite', 'الدعوة']];
   let body = '';
   if (hTab === 'subs') {
     const pend = subs.filter((x) => x.status === 'pending'), done = subs.filter((x) => x.status !== 'pending').reverse();
@@ -801,8 +902,15 @@ function renderHalaqa() {
     body = `<section class="card"><h3>ورد الحلقة</h3>
       <label class="lbl" for="ws">السورة</label><select id="ws" class="inp">${Q.surahs.map((s) => `<option value="${s.n}" ${s.n === w.s ? 'selected' : ''}>${AR(s.n)}. ${esc(s.name)}</option>`).join('')}</select>
       <div class="grid2"><div><label class="lbl" for="wf">من آية</label><input id="wf" class="inp" type="number" min="1" value="${w.from}"></div><div><label class="lbl" for="wt">إلى آية</label><input id="wt" class="inp" type="number" min="1" value="${w.to}"></div></div>
+      <label class="lbl" for="wh">وقت تذكير الورد اليومي في تيليجرام</label>
+      <select id="wh" class="inp">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === (g.remindHour ?? 17) ? 'selected' : ''}>${hourLabel(h)}</option>`).join('')}</select>
       <label class="lbl" for="wq">سؤال التدبر للورد (اختياري)</label><textarea id="wq" class="inp" placeholder="سؤال يظهر للحافظات في تبويب التدبر لآيات الورد">${esc(g.question || '')}</textarea>
       <button class="btn block" style="margin-top:12px" data-act="saveWird">احفظي الورد</button></section>`;
+  } else if (hTab === 'comp') {
+    const cs = compsFor(g, true);
+    body = `<button class="btn block" data-act="newComp">+ منافسة جديدة</button>
+      <p class="small muted" style="margin:8px 0 12px">تختارين المدة والمشاركات وطريقة احتساب النقاط، ويظهر الترتيب للحافظات المشاركات مباشرة.</p>
+      ${cs.length ? renderCompsInto(cs, true) : '<div class="empty">لا توجد منافسات بعد.</div>'}`;
   } else if (hTab === 'reports') {
     const ms = members(g);
     body = `<p class="muted small">تقرير أولي محسوب من تقييمات آخر ٧ أيام. التقرير الذكي بأسلوب الحفظ المتقن يتفعّل بعد ربط الذكاء الاصطناعي.</p>
@@ -901,6 +1009,7 @@ function drawGrade(x, ro) {
     <div class="row between"><b>${ro ? 'تقييمك' : 'تقييم ' + esc(x.name)}</b><button class="icon-btn" data-act="close" aria-label="إغلاق">✕</button></div>
     <p class="muted small">${TYPES[x.type].l} · ${rangeLabel(x.s, x.from, x.to)}${x.meta?.dur ? ` · المدة ${fmtDur(x.meta.dur)}` : ''}${x.meta?.practice ? ` · تدرّبت قبله ${AR(x.meta.practice)} ${x.meta.practice === 1 ? 'مرة' : 'مرات'}` : ''}</p>
     ${gradeUrl ? `<audio controls id="gaud" src="${gradeUrl}"></audio>` : '<p class="muted small">التسجيل الصوتي غير متوفر على هذا الجهاز.</p>'}
+    ${x.meta?.source === 'telegram' ? '<p class="small muted">وصل هذا التسميع رسالةً صوتية عبر تيليجرام. إن لم يعمل الصوت هنا (بعض أجهزة الآيفون)، فاستمعي إليه في محادثة البوت.</p>' : ''}
     ${hints.length ? `<div class="card" style="margin:8px 0;padding:10px"><b>طلبت ${AR(hints.length)} تلميح أثناء التسميع</b><p class="small muted" style="margin:4px 0">اضغطي على الكلمة لسماع المقطع الذي قبلها.</p>
       <div class="row" style="flex-wrap:wrap;gap:6px">${hints.map((h) => `<button class="btn ghost sm" data-act="seek" data-t="${h.t}"><span class="word">${esc(h.w)}</span> · ${Math.floor(h.t / 60)}:${String(Math.floor(h.t % 60)).padStart(2, '0')}</button>`).join('')}</div></div>` : ''}
     <div class="row between" style="margin:8px 0"><div><div class="score" id="score">${AR(sc)}</div><div class="small muted" id="scoreW">${gradeWord(sc)}</div></div>
@@ -920,6 +1029,7 @@ function updScore(x) { const sc = scoreOf(x); $('#score').textContent = AR(sc); 
 
 /* ---------- الإعدادات ---------- */
 function renderSettings() {
+  refreshTg(() => { if ((location.hash || '').slice(1) === 'settings') renderSettings(); });
   const st = S.settings, p = me();
   $$('#tabs a').forEach((a) => a.classList.remove('on'));
   view(`<h1>الإعدادات</h1>
@@ -929,6 +1039,7 @@ function renderSettings() {
     <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="margin-top:10px;min-height:56px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>
     <p class="small muted" style="margin-top:8px">ويمكنكِ أيضاً تكبير الصفحة بإصبعين.</p></section>
   <section class="card"><h3>اسمك</h3><div class="row"><input id="pname" class="inp" style="flex:1" value="${esc(p.name)}" aria-label="الاسم"><button class="btn" data-act="saveName">احفظي</button></div></section>
+  ${tgCard(false)}
   <section class="card"><h3>رقم الجوال</h3><p class="small muted">لاستلام التقارير والتنبيهات عبر تيليجرام. لا يظهر لأحد.</p>
     <div class="row"><input id="pphone" class="inp" style="flex:1;text-align:right" type="tel" inputmode="tel" dir="ltr" value="${esc(showPhone(S.phone))}" placeholder="05xxxxxxxx" aria-label="رقم الجوال"><button class="btn" data-act="savePhone">احفظي</button></div></section>
   ${Remote.on ? `<section class="card"><h3>حسابك</h3><p class="small muted">بياناتك محفوظة في قاعدة البيانات ومربوطة بهذا الجهاز والمتصفح. يُرجى عدم مسح بيانات المتصفح حتى لا يضيع حسابكِ.</p></section>` : `<section class="card"><h3>تجربة التطبيق</h3><p class="small muted">البيانات محفوظة في هذا الجهاز مؤقتاً. بدّلي بين واجهة الحافظة وواجهة المعلمة لتجربة الدورة كاملة: سمّعي كحافظة، ثم قيّمي كمعلمة.</p>
@@ -1070,6 +1181,22 @@ const ACT = {
     if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null; rc.state = 'practiced'; renderRecite();
   },
   hTab: (el) => { hTab = el.dataset.v; renderHalaqa(); },
+  newComp: () => { compDraft = null; openNewComp(); },
+  compPer: (el) => { compDraft.period = el.dataset.v; compDraft.title = compDraft.title.replace(/(اليوم|الأسبوع|الشهر|السنة)$/, { day: 'اليوم', week: 'الأسبوع', month: 'الشهر', year: 'السنة' }[el.dataset.v]); openNewComp(); },
+  saveComp: async () => {
+    const d = compDraft, g = myGroup(); if (!d.title.trim()) { toast('اكتبي اسم المنافسة'); return; }
+    if (!Object.values(d.crit).some(Boolean)) { toast('اختاري معياراً واحداً على الأقل'); return; }
+    const all = members(g).map((m) => m.id), mem = d.members.length === all.length ? [] : d.members;
+    if (all.length && !d.members.length) { toast('اختاري مشاركة واحدة على الأقل'); return; }
+    let c = { id: newId(), gid: g.id, title: d.title.trim(), period: d.period, start: Date.now(), end: compEnd(d.period), members: mem, crit: d.crit };
+    if (Remote.on) { try { c = await Remote.createComp(c); } catch { netErr(); return; } }
+    S.comps = [c, ...(S.comps || [])]; save(); compDraft = null; closeSheet(); toast('بدأت المنافسة، بالتوفيق للجميع'); hTab = 'comp'; renderHalaqa();
+  },
+  endComp: async (el) => {
+    const c = (S.comps || []).find((x) => x.id === el.dataset.v); if (!c) return;
+    if (Remote.on) { try { await Remote.endComp(c.id); } catch { netErr(); return; } }
+    c.end = Date.now(); delete compBoards[c.id]; save(); toast('انتهت المنافسة'); renderHalaqa();
+  },
   grade: (el) => { gr = null; openGrade(el.dataset.v, false); },
   mySub: (el) => { const x = S.subs.find((y) => y.id === el.dataset.v); if (!x?.grade) { toast('بانتظار تقييم المعلمة'); return; } gr = null; openGrade(x.id, true); },
   word: (el) => { const k = el.dataset.k; gr.words.has(k) ? gr.words.delete(k) : gr.words.add(k); el.classList.toggle('err'); },
@@ -1084,10 +1211,17 @@ const ACT = {
     const g = myGroup(), s = +$('#ws').value, max = sura(s).a.length;
     const f = Math.min(max, Math.max(1, +$('#wf').value || 1)), t = Math.min(max, Math.max(f, +$('#wt').value || f));
     const wirdV = { s, from: f, to: t }, q = $('#wq').value.trim();
-    if (Remote.on) { try { await Remote.saveGroup(g.id, { wird: wirdV, question: q }); } catch { netErr(); return; } }
-    g.wird = wirdV; g.question = q; save(); toast('حُفظ الورد'); renderHalaqa();
+    const rh = +($('#wh')?.value ?? g.remindHour ?? 17);
+    if (Remote.on) { try { await Remote.saveGroup(g.id, { wird: wirdV, question: q, remind_hour: rh }); } catch { netErr(); return; } }
+    g.wird = wirdV; g.question = q; g.remindHour = rh; save(); toast('حُفظ الورد'); renderHalaqa();
   },
   copy: async (el) => { try { await navigator.clipboard.writeText(el.dataset.v); toast('نُسخت الرسالة'); } catch { openSheet(`<h3>انسخي الرسالة</h3><textarea class="inp" readonly>${esc(el.dataset.v)}</textarea><button class="btn block" style="margin-top:10px" data-act="close">تم</button>`); } },
+  tgLink: async (el) => {
+    el.disabled = true; el.textContent = 'جاري فتح تيليجرام…';
+    try { const t = await Remote.tgToken(); if (!t) throw 0; tgState.at = 0; location.href = `https://t.me/${CONFIG.telegramBot}?start=${t}`; }
+    catch { netErr(); }
+    setTimeout(() => { el.disabled = false; el.textContent = 'ربط تيليجرام'; }, 2500);
+  },
   savePhone: async () => {
     const v = $('#pphone').value.trim(), ph = normPhone(v);
     if (ph === null) { toast('رقم الجوال غير صحيح. اكتبيه هكذا: 05xxxxxxxx'); return; }
@@ -1136,3 +1270,5 @@ applyLook();
 })();
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* غير متاح هنا */ } }
 }
+/* عند الرجوع من تيليجرام: حدّثي حالة الربط */
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Remote.on && tgState.linked === false) { tgState.at = 0; const r = (location.hash || '#home').slice(1); if (r === 'home' || r === 'settings') refreshTg(() => ROUTES[r]()); } });
