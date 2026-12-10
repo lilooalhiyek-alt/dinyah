@@ -276,8 +276,8 @@ export class Tracker {
         continue;
       }
 
-      // 7) كلمة غلط
-      if (h.w.length >= 2) {
+      // 7) كلمة غلط (أي صوت قبل أول كلمة صحيحة ما ينحسب: نحنحة، بسملة، كلام جانبي)
+      if (h.w.length >= 2 && this.started) {
         const m = this.marks[this.ptr];
         this._gapCheck(h.t0);
         if (m.said[m.said.length - 1] !== h.w && m.said.length < 4) m.said.push(h.w);
