@@ -329,3 +329,11 @@ details.gnote{border:1px solid var(--line);border-radius:14px;padding:4px 12px;m
 .gscore small{font-size:.75rem;color:var(--muted)}
 details.more summary::after,details.gnote summary::after{content:'▾';margin-inline-start:auto;color:var(--muted)}
 details[open].more summary::after,details[open].gnote summary::after{content:'▴'}
+/* زر الإنهاء مربع أثناء التسجيل، والإيقاف المؤقت يطفئ التوهج ويخفت الصفحة */
+.rf-stop svg rect{fill:currentColor;stroke:none}
+.rf-mic.paused .rf-stop{animation:none;filter:saturate(.6);box-shadow:0 0 0 4px rgba(210,174,98,.35)}
+.pill.rec.paused i{animation:none;background:var(--gold);border-radius:2px}
+.pill.er{color:var(--bad)}
+.pill.er:has(b:empty){display:none}
+.pill.er b{color:inherit}
+.recfs:has(.rf-mic.paused) .rf-page{opacity:.4;transition:opacity .3s}

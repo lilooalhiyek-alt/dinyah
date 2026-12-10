@@ -834,7 +834,7 @@ const Follow = {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC(); await this.ctx.resume();
       this.src = this.ctx.createMediaStreamSource(stream);
-      const send = (pcm) => { if (this.on) this.w.postMessage({ type: 'audio', pcm }, [pcm.buffer]); };
+      const send = (pcm) => { if (this.on && !rc.paused) this.w.postMessage({ type: 'audio', pcm }, [pcm.buffer]); };
       try {
         await this.ctx.audioWorklet.addModule('live/pcm-worklet.js?v=5');
         this.node = new AudioWorkletNode(this.ctx, 'pcm-tap', { numberOfInputs: 1, numberOfOutputs: 0 });
@@ -892,7 +892,7 @@ function onFollow(m) {
   const cur = m.marks[m.ptr], note = $('#liveNote');
   Follow.lvl = Math.max(Follow.lvl, m.level || 0);
   if (note) {
-    if (!Follow.lvl && Date.now() - rc.t0 > 4000) { note.textContent = 'لا يصل أي صوت من الميكروفون. تأكدي أن الميكروفون الصحيح مختار في إعدادات جهازكِ، ثم أعيدي المحاولة.'; note.className = 'livenote bad'; }
+    if (!Follow.lvl && !rc.paused && Date.now() - rc.t0 > 4000) { note.textContent = 'لا يصل أي صوت من الميكروفون. تأكدي أن الميكروفون الصحيح مختار في إعدادات جهازكِ، ثم أعيدي المحاولة.'; note.className = 'livenote bad'; }
     else if (cur && cur[1].length) { note.textContent = `توقفنا هنا: سُمعت «${cur[1][cur[1].length - 1]}» وليست الكلمة الصحيحة. أعيديها، أو اضغطي «تلميح».`; note.className = 'livenote bad'; }
     else if (cur && cur[2]) { note.textContent = 'خذي وقتكِ… وإن احتجتِ مساعدة فاضغطي «تلميح».'; note.className = 'livenote gold'; }
     else { note.textContent = rc.pos ? 'أسمعكِ… أكملي' : 'أسمعكِ… ابدئي'; note.className = 'livenote'; }
@@ -934,23 +934,25 @@ function renderRecite() {
     const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
     const EYE = rc.peek ? '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
     const pg0 = ayahPage(rc.s, Math.max(1, rc.from)), jz = sura(rc.s).j[Math.max(1, rc.from) - 1];
+    const PAUSE = `<div class="rt"><button class="rbtn${rc.paused ? ' on' : ''}" data-act="pause" aria-label="${rc.paused ? 'متابعة التسجيل' : 'إيقاف مؤقت'}">${ic(rc.paused ? '<path d="M8 5.5v13l10.5-6.5Z" fill="currentColor"/>' : '<path d="M9 5v14M15 5v14" stroke-width="3"/>')}</button><span>${rc.paused ? 'متابعة' : 'إيقاف مؤقت'}</span></div>`;
     const MOON = '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>';
     recBox = `<div class="recfs" role="dialog" aria-modal="true" aria-label="التسميع">
       <div class="rf-top">
         <b class="rf-sura">${esc(sur.name)}</b>
-        <span class="pill rec"><i></i><span id="timer">0:00</span></span>
+        <span class="pill rec${rc.paused ? ' paused' : ''}"><i></i><span id="timer">${fmtDur(((rc.paused ? rc.pauseAt : Date.now()) - rc.t0) / 1000)}</span></span>
+        ${rc.type === 0 ? '' : `<span class="pill er" title="ملاحظات المتابعة">⚠ <b id="errN">${nb(errCount())}</b></span>`}
         <span class="rf-meta">ص ${AR(pg0)} · ج ${AR(jz)}</span>
         <button class="rbtn sm" data-act="dark" aria-label="الوضع الليلي" aria-pressed="${!!S.settings.dark}">${ic(MOON)}</button>
       </div>
       <div class="rf-page">${recitePanel(false)}</div>
       ${rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
       <div class="rf-bar">
-        <div class="rf-mic"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path class="st" d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>إنهاء</span></div>
-        ${rc.type === 0 ? '<p class="small muted rf-hintx">اقرئي من الآيات أمامكِ، واضغطي الزر عند الانتهاء.</p>' : `<div class="rf-tools">
+        <div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسميع"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg></button><span>إنهاء</span></div>
+        ${rc.type === 0 ? `<div class="rf-tools">${PAUSE}</div>` : `<div class="rf-tools">
           <div class="rt"><button class="rbtn ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}" aria-label="${rc.peek ? 'إخفاء الآيات' : 'إظهار الآيات'}">${ic(EYE)}</button><span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></div>
           <div class="rt"><button class="rbtn" data-act="hint" aria-label="تلميح بكلمة">${ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>تلميح</span></div>
           <div class="rt"><button class="rbtn" data-act="ayahDone" aria-label="كشف بقية الآية">${ic('<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>')}</button><span>الآية</span></div>
-          <div class="rt"><span class="rbtn ro" title="ملاحظات المتابعة">${ic('<path d="M12 3l9.5 17h-19Z"/><path d="M12 10v4M12 17.2v.1"/>')}<em id="errN">${nb(errCount())}</em></span><span>ملاحظات</span></div>
+          ${PAUSE}
         </div>`}
       </div>
     </div>`;
@@ -997,7 +999,7 @@ function renderRecite() {
     rc.to = Math.min(max, Math.max(rc.from, +$('#rt').value || rc.from));
   };
   $('#rs').addEventListener('change', fix); $('#rf').addEventListener('change', fix); $('#rt').addEventListener('change', fix);
-  if (rc.state === 'rec') tick();
+  if (rc.state === 'rec' && !rc.paused) tick();
   if (rc.type !== 0) Follow.load();
   if (rc.state === 'rec' || rc.state === 'review') { if (!LINES) loadLines(); else { fitPanel(); document.fonts?.ready.then(() => fitPanel()); } }
   document.body.classList.toggle('rfs', rc.state === 'rec');
@@ -1039,7 +1041,7 @@ async function startRec() {
   };
   /* البسملة مكتوبة ظاهرة في أول السورة ولا يُشترط قولها (قرار ليلى ١٠ ديسمبر) */
   const ws0 = rangeWords(rc.s, rc.from, rc.to), off = ws0.filter((x) => x.a === 0).length;
-  recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false;
+  recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.paused = false;
   if (rc.type !== 0) await Follow.start(recStream, ws0, off);
   rc.state = 'rec'; renderRecite();
 }
@@ -1060,6 +1062,7 @@ function tick() {
   }, 500);
 }
 function stopRec(cancel) {
+  if (rc.paused) { rc.t0 += Date.now() - rc.pauseAt; rc.paused = false; }
   if (recorder && recorder.state !== 'inactive') { if (cancel) { recorder._cancel = true; rc.state = 'idle'; } recorder.stop(); }
 }
 async function sendRec() {
@@ -1499,6 +1502,14 @@ const ACT = {
   reviewTaj: () => reviewTaj(),
   rec: () => startRec(),
   recStop: () => stopRec(false),
+  /* إيقاف مؤقت ومتابعة: لا يُحسب وقت التوقف ولا يسمع المستمع شيئاً أثناءه */
+  pause: () => {
+    if (rc.state !== 'rec' || !recorder) return;
+    if (!rc.paused) { try { recorder.pause(); } catch { return; } rc.paused = true; rc.pauseAt = Date.now(); clearInterval(recTimer); }
+    else { try { recorder.resume(); } catch { return; } rc.t0 += Date.now() - rc.pauseAt; rc.paused = false; }
+    renderRecite();
+    const n = $('#liveNote'); if (n && rc.paused) { n.textContent = 'التسجيل متوقف مؤقتاً. اضغطي «متابعة» حين تكونين مستعدة.'; n.className = 'livenote gold'; }
+  },
   hint: () => {
     const ws = rangeWords(rc.s, rc.from, rc.to); if (rc.pos >= ws.length) { toast('أتممتِ المقطع كاملاً'); return; }
     const x = ws[rc.pos];
