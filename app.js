@@ -347,7 +347,8 @@ function renderOnboard() {
     <p class="muted">اختاري حجم الخط المريح لعينيكِ، ويمكنكِ تغييره في أي وقت.</p>
     <div class="preview" style="font-size:${QS[st.size]}px">ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِینَ</div>
     <div class="sizes">${SIZE_NAMES.map((n, i) => `<button data-act="size" data-v="${i}" class="${st.size === i ? 'on' : ''}" style="font-size:${14 + i * 3}px">${n}</button>`).join('')}</div>
-    <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="min-height:60px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>`;
+    <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="min-height:60px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>
+    <p class="onb-basmala">بسم الله، توكلتُ على الله</p>`;
   } else if (o.step === 2) {
     body = `<h1>اسمكِ الكريم</h1>
     <p class="muted">نكتفي بالاسم فقط، بدون بريد إلكتروني أو كلمة مرور.</p>
@@ -909,7 +910,16 @@ function renderSettings() {
   <section class="card"><h3>أضيفيه إلى الشاشة الرئيسية</h3>
     <p class="small"><b>آيفون:</b> افتحي الرابط في Safari ← زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</p>
     <p class="small" style="margin:0"><b>أندرويد:</b> افتحي الرابط في Chrome ← القائمة ⋮ ← «تثبيت التطبيق».</p></section>
-  <section class="card"><details class="about"><summary>عن التطبيق والمصادر</summary>
+  <section class="card dua">
+    <div class="dua-title">عن مَثَانِي</div>
+    <p class="dua-basmala">بسم الله، توكلتُ على الله، ولا حول ولا قوة إلا بالله</p>
+    <div class="dua-sep" aria-hidden="true">۞</div>
+    <p>اللهم إنا نسألك علماً نافعاً، ورزقاً طيباً، وعملاً متقبلاً.</p>
+    <p>يا ربِّ اجعل هذا المحتوى شاهداً لنا لا علينا، بحقّ محمدٍ وآله.</p>
+    <div class="dua-sep" aria-hidden="true">۞</div>
+    <p class="dua-ask">لا تنسوني من الدعاء</p>
+  </section>
+  <section class="card"><details class="about"><summary>المصادر والتراخيص</summary>
     <p class="small">نص المصحف: الرسم العثماني برواية حفص، وترقيم صفحات المصحف المدني (٦٠٤ صفحة).</p>
     <p class="small">بيانات التجويد الملونة: مشروع quran-tajweed المفتوح (رخصة CC BY 4.0)، ومولّدة آلياً فتراجعها المعلمة.</p>
     <p class="small">التفاسير: تُضاف من الملفات المعتمدة بعد التأكد من الأذونات.</p></details></section>
