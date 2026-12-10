@@ -170,3 +170,4 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.dn_comp_stats(uuid) from public, anon;
 grant execute on function public.dn_comp_stats(uuid) to authenticated;
+grant select, insert, update, delete on public.dn_competitions, public.dn_contacts to service_role;
