@@ -242,10 +242,11 @@ export class Tracker {
       if (this.done) break;
       const e = this.E(this.ptr), e2 = this.E(this.ptr + 1);
       const stable = h.old || h.stable || ctx.flush;
+      const la = this.started ? o.lookahead : Math.max(o.lookahead, 6);
 
       // المسموع يطابق حرفياً كلمة قريبة قدام وما يطابق الحالية إلا تقريباً (مثل «ولم» و«لم»): نفحص القفز أولاً
       let ahead = false;
-      if (h.w !== e && skel(h.w) !== skel(e)) for (let j = this.ptr + 1; j <= Math.min(this.N - 1, this.ptr + o.lookahead); j++) if (this.E(j) === h.w) { ahead = true; break; }
+      if (h.w !== e && skel(h.w) !== skel(e)) for (let j = this.ptr + 1; j <= Math.min(this.N - 1, this.ptr + la); j++) if (this.E(j) === h.w) { ahead = true; break; }
       // 1) الكلمة المتوقعة (تنقبل فوراً)
       if (!ahead && wordMatch(h.w, e)) { this._ok(h); continue; }
       // كلمتين مسموعة = كلمة واحدة متوقعة، أو العكس
@@ -262,12 +263,9 @@ export class Tracker {
         if (g <= o.gapOk * (e.length <= 2 ? 0.6 : 1)) { this._ok(h); continue; }
       }
 
-      // 4) استعاذة وبسملة قبل البداية
-      if (!this.started && PRE.has(h.w)) continue;
-
       // 5) قفزت كلمة أو أكثر؟ (لازم كلمتين ورا بعض يتطابقون)
       let jumped = false;
-      for (let j = this.ptr + 1; j <= Math.min(this.N - 1, this.ptr + o.lookahead); j++) {
+      for (let j = this.ptr + 1; j <= Math.min(this.N - 1, this.ptr + la); j++) {
         if (!strictMatch(h.w, this.E(j))) continue;
         const lastWord = j === this.N - 1;
         if (!lastWord && !next) { jumped = 'wait'; break; }
@@ -277,9 +275,12 @@ export class Tracker {
           this.ptr = j; this._ok(h); jumped = true; break;
         }
       }
-      if (jumped === 'wait') { if (ctx.now - h.t1 < (ahead ? 1.2 : 4)) break; jumped = false; }
+      if (jumped === 'wait') { if (!this.started || ctx.now - h.t1 < (ahead ? 1.2 : 4)) break; jumped = false; }
       if (jumped) continue;
       if (ahead && wordMatch(h.w, e)) { this._ok(h); continue; }
+
+      // استعاذة قبل البداية
+      if (!this.started && PRE.has(h.w)) continue;
 
       // 6) رجعت ورا تعيد؟
       let back = -1;

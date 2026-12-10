@@ -1,6 +1,6 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords, buildFromTokens } from './follow-core.js?v=6';
+import { FollowSession, Resampler, buildWords, buildFromTokens } from './follow-core.js?v=7';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
@@ -28,7 +28,7 @@ async function infer(data, frames) {
 function snapshot(final) {
   const t = sess.tr;
   postMessage({ type: 'state', final: !!final, ptr: t.ptr, done: t.done, marks: t.marks.map((m) => [m.st, m.said, m.hes, m.rep]), ms: sess.ms, level: sess.level, report: final ? t.report() : null,
-    heard: sess.hyps.map((h) => h.w).join(' ') });
+    heard: sess.hyps.map((h) => h.w).join(' '), audioSec: +sess.now.toFixed(1) });
 }
 async function loop() {
   if (!sess) return;
@@ -51,6 +51,7 @@ onmessage = async (ev) => {
       await infer(new Float32Array(100 * 80), 100);
       postMessage({ type: 'ready', ms: Date.now() - t0 });
     } else if (m.type === 'start') {
+      if (!(m.sampleRate > 0)) throw new Error('start needs sampleRate (AudioContext.sampleRate)');
       const words = m.tokens ? buildFromTokens(m.tokens, m.ayahOf) : buildWords(m.ayahs, m.firstAyah == null ? 1 : m.firstAyah);
       sess = new FollowSession(words, infer);
       rs = new Resampler(m.sampleRate);
