@@ -970,9 +970,17 @@ function reportCard(r, title) {
 
 /* ---------- شاشة التقييم (للمعلمة) ---------- */
 let gr = null, gradeUrl = null;
+/* نتائج المستمع الآلي (إن وُجدت) تُعبّأ مبدئياً، والمعلمة تراجعها وتعدّلها */
+function autoCounts(x) {
+  const c = {}, au = x.meta?.auto;
+  if (x.hints?.length) c.hint = x.hints.length;
+  if (au) { if (au.omit?.length) c.forget = au.omit.length; if (au.sub?.length) c.sub = au.sub.length; if (au.hes?.length) c.hes = au.hes.length; }
+  return c;
+}
 async function openGrade(id, readonly) {
   const x = S.subs.find((y) => y.id === id); if (!x) return;
-  if (!gr || gr.id !== id) gr = { id, counts: { ...(x.grade?.counts || (x.hints?.length ? { hint: x.hints.length } : {})) }, words: new Set(x.grade?.words || []), rules: new Set(x.grade?.rules || []), note: x.grade?.note || '' };
+  const au = x.meta?.auto, auK = au ? [...(au.omit || []), ...(au.sub || []).map((y) => y.k)] : [];
+  if (!gr || gr.id !== id) gr = { id, counts: { ...(x.grade?.counts || autoCounts(x)) }, words: new Set(x.grade?.words || auK), rules: new Set(x.grade?.rules || []), note: x.grade?.note || '' };
   const T = TYPES[x.type];
   if (T.rules) await loadTajweed();
   let blob = await AudioStore.get(id);
@@ -1009,6 +1017,7 @@ function drawGrade(x, ro) {
     <div class="row between"><b>${ro ? 'تقييمك' : 'تقييم ' + esc(x.name)}</b><button class="icon-btn" data-act="close" aria-label="إغلاق">✕</button></div>
     <p class="muted small">${TYPES[x.type].l} · ${rangeLabel(x.s, x.from, x.to)}${x.meta?.dur ? ` · المدة ${fmtDur(x.meta.dur)}` : ''}${x.meta?.practice ? ` · تدرّبت قبله ${AR(x.meta.practice)} ${x.meta.practice === 1 ? 'مرة' : 'مرات'}` : ''}</p>
     ${gradeUrl ? `<audio controls id="gaud" src="${gradeUrl}"></audio>` : '<p class="muted small">التسجيل الصوتي غير متوفر على هذا الجهاز.</p>'}
+    ${x.meta?.auto && !ro ? `<div class="card" style="margin:8px 0;padding:10px;border-color:var(--blue)"><b>ملاحظات المستمع الآلي</b><p class="small muted" style="margin:4px 0">علّم المستمع ${AR((x.meta.auto.omit || []).length)} كلمة ناقصة و${AR((x.meta.auto.sub || []).length)} كلمة مُبدلة، وهي مظلّلة أدناه ومحسوبة مبدئياً. راجعيها بالاستماع وعدّلي ما يلزم؛ فهو لا يسمع الحركات ولا أحكام التجويد.</p>${(x.meta.auto.sub || []).length ? `<p class="small" style="margin:0">${x.meta.auto.sub.map((y) => `سُمعت «${esc(y.said)}»`).join('، ')}</p>` : ''}</div>` : ''}
     ${x.meta?.source === 'telegram' ? '<p class="small muted">وصل هذا التسميع رسالةً صوتية عبر تيليجرام. إن لم يعمل الصوت هنا (بعض أجهزة الآيفون)، فاستمعي إليه في محادثة البوت.</p>' : ''}
     ${hints.length ? `<div class="card" style="margin:8px 0;padding:10px"><b>طلبت ${AR(hints.length)} تلميح أثناء التسميع</b><p class="small muted" style="margin:4px 0">اضغطي على الكلمة لسماع المقطع الذي قبلها.</p>
       <div class="row" style="flex-wrap:wrap;gap:6px">${hints.map((h) => `<button class="btn ghost sm" data-act="seek" data-t="${h.t}"><span class="word">${esc(h.w)}</span> · ${Math.floor(h.t / 60)}:${String(Math.floor(h.t % 60)).padStart(2, '0')}</button>`).join('')}</div></div>` : ''}
