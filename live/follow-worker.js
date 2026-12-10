@@ -1,6 +1,6 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords } from './follow-core.js?v=4';
+import { FollowSession, Resampler, buildWords, buildFromTokens } from './follow-core.js?v=5';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
@@ -51,15 +51,15 @@ onmessage = async (ev) => {
       await infer(new Float32Array(100 * 80), 100);
       postMessage({ type: 'ready', ms: Date.now() - t0 });
     } else if (m.type === 'start') {
-      const words = buildWords(m.ayahs, m.firstAyah == null ? 1 : m.firstAyah);
+      const words = m.tokens ? buildFromTokens(m.tokens, m.ayahOf) : buildWords(m.ayahs, m.firstAyah == null ? 1 : m.firstAyah);
       sess = new FollowSession(words, infer);
       rs = new Resampler(m.sampleRate);
-      postMessage({ type: 'words', words: words.map((w) => ({ disp: w.disp, ayah: w.ayah, last: w.last })) });
+      postMessage({ type: 'words', words: words.map((w) => ({ disp: w.disp, ayah: w.ayah, last: w.last, srcs: w.srcs })) });
       clearTimeout(timer); loop();
     } else if (m.type === 'audio') {
       if (sess) sess.push(rs.push(m.pcm));
     } else if (m.type === 'hint') {
-      if (sess) { sess.hint(); snapshot(false); }
+      if (sess) { sess.hint(m.st, m.n); snapshot(false); }
     } else if (m.type === 'stop') {
       clearTimeout(timer);
       if (sess) {
