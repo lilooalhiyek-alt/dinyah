@@ -1,20 +1,23 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords } from './follow-core.js?v=1';
+import { FollowSession, Resampler, buildWords } from './follow-core.js?v=2';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
 
 let model = null, sess = null, rs = null, timer = null;
 
-async function fetchWithProgress(url) {
+const SIZES = { wasm: 14848852, model: 18850806 }; // الأحجام الأصلية (التحميل الفعلي أصغر بسبب الضغط)
+async function fetchWithProgress(url, what, from, to) {
   const r = await fetch(url);
-  if (!r.ok) throw new Error('تعذر تحميل النموذج (' + r.status + ')');
-  const total = +r.headers.get('content-length') || 18850806;
-  if (!r.body) return new Uint8Array(await r.arrayBuffer());
+  if (!r.ok) throw new Error('تعذر تحميل ' + what + ' (' + r.status + ')');
+  const total = SIZES[what];
+  const report = (got) => postMessage({ type: 'progress', what, p: from + (to - from) * Math.min(1, got / total) });
+  if (!r.body || !r.body.getReader) { const b = new Uint8Array(await r.arrayBuffer()); report(total); return b; }
   const reader = r.body.getReader(); const parts = []; let got = 0;
-  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; postMessage({ type: 'progress', p: Math.min(1, got / total) }); }
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; report(got); }
   const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  report(total);
   return out;
 }
 async function infer(data, frames) {
@@ -38,8 +41,12 @@ onmessage = async (ev) => {
   try {
     if (m.type === 'load') {
       const t0 = Date.now();
-      const bytes = await fetchWithProgress(new URL('./model/quran-asr-tiny.int8.onnx', import.meta.url).href);
+      const wasm = await fetchWithProgress(new URL('./vendor/ort-wasm-simd-threaded.wasm', import.meta.url).href, 'wasm', 0, 0.42);
+      ort.env.wasm.wasmBinary = wasm.buffer;
+      const bytes = await fetchWithProgress(new URL('./model/quran-asr-tiny.int8.onnx', import.meta.url).href, 'model', 0.42, 0.95);
+      postMessage({ type: 'progress', what: 'init', p: 0.96 });
       model = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      postMessage({ type: 'progress', what: 'warm', p: 0.99 });
       // تسخين
       await infer(new Float32Array(100 * 80), 100);
       postMessage({ type: 'ready', ms: Date.now() - t0 });
@@ -62,5 +69,8 @@ onmessage = async (ev) => {
         s._replay(true); sess = s; snapshot(true); sess = null;
       }
     }
-  } catch (e) { postMessage({ type: 'error', msg: String(e && e.message || e) }); }
+  } catch (e) { postMessage({ type: 'error', where: m.type, msg: String(e && e.message || e) }); }
 };
+
+self.addEventListener('unhandledrejection', (e) => postMessage({ type: 'error', where: 'worker', msg: String(e.reason && e.reason.message || e.reason) }));
+postMessage({ type: 'alive' });
