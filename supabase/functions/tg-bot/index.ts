@@ -248,6 +248,7 @@ Deno.serve(async (req) => {
       else if (b.job === "hourly") res = await hourly(b.force);
       else if (b.job === "setup") res = await tg("setWebhook", { url: `${SB}/functions/v1/tg-bot`, secret_token: HOOK, allowed_updates: ["message"], drop_pending_updates: true });
       else if (b.job === "me") res = await tg("getMe", {});
+      else if (b.job === "call") res = await tg(b.method, b.params ?? {}); // إعداد البوت من لوحة التحكم
       return Response.json(res);
     }
     return new Response("forbidden", { status: 403 });
