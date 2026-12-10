@@ -635,13 +635,119 @@ function recitePanel(done) {
   let html = '';
   ws.forEach((x, j) => {
     const k = `${rc.s}:${x.a}:${x.i}`, shown = done || j < rc.pos;
-    html += shown ? `<span class="w ${hk.has(k) ? 'hint' : ''}">${esc(x.w)}</span>` : '<span class="hid" aria-hidden="true">•••</span>';
+    const am = rc.marks?.[j] || '';
+    html += shown ? `<span class="w ${hk.has(k) ? 'hint' : am}">${esc(x.w)}</span>` : '<span class="hid" aria-hidden="true">•••</span>';
     if (ws[j + 1]?.a !== x.a) html += x.a ? ` <span class="anum">${AR(x.a)}</span>` : '<br>';
     html += ' ';
   });
   return `<div class="ayahbig rv" id="rv">${html}</div>`;
 }
 let recorder = null, recStream = null, recTimer = null;
+
+/* ---------- المتابعة التلقائية: مستمع يعمل على جهاز الحافظة نفسه (live/) ويكشف الكلمات وهي تقرأ ---------- */
+const Follow = {
+  w: null, ready: false, p: 0, err: '', on: false, ctx: null, src: null, node: null, words: null, lastFinal: null, waiters: [],
+  ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
+  load() {
+    if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
+    try { this.w = new Worker('live/follow-worker.js?v=5', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
+    this.w.onmessage = (e) => this.msg(e.data);
+    this.w.onerror = () => { if (!this.ready) { this.err = 'load'; this.ui(); } };
+    this.w.postMessage({ type: 'load' });
+  },
+  msg(m) {
+    if (m.type === 'progress') { this.p = m.p; this.ui(); }
+    else if (m.type === 'ready') { this.ready = true; this.ui(); }
+    else if (m.type === 'error') { if (!this.ready) { this.err = 'load'; this.ui(); } else if (this.on) this.halt(); }
+    else if (m.type === 'words') this.words = m.words;
+    else if (m.type === 'state') {
+      if (m.final) { this.lastFinal = m; const ws = this.waiters; this.waiters = []; ws.forEach((f) => f(m)); }
+      else onFollow(m);
+    }
+  },
+  /* تبدأ مع التسجيل وعلى نفس المايك (فتح المايك مرتين يتعارض في الآيفون) */
+  async start(stream, ws) {
+    if (!this.ready || !stream) return false;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC(); await this.ctx.resume();
+      this.src = this.ctx.createMediaStreamSource(stream);
+      const send = (pcm) => { if (this.on) this.w.postMessage({ type: 'audio', pcm }, [pcm.buffer]); };
+      try {
+        await this.ctx.audioWorklet.addModule('live/pcm-worklet.js?v=5');
+        this.node = new AudioWorkletNode(this.ctx, 'pcm-tap', { numberOfInputs: 1, numberOfOutputs: 0 });
+        this.node.port.onmessage = (e) => send(e.data);
+        this.src.connect(this.node);
+      } catch {
+        this.node = this.ctx.createScriptProcessor(4096, 1, 1);
+        this.node.onaudioprocess = (e) => send(new Float32Array(e.inputBuffer.getChannelData(0)));
+        const mute = this.ctx.createGain(); mute.gain.value = 0; this.src.connect(this.node); this.node.connect(mute); mute.connect(this.ctx.destination);
+      }
+      this.words = null; this.lastFinal = null; this.on = true;
+      this.w.postMessage({ type: 'start', tokens: ws.map((x) => x.w), ayahOf: ws.map((x) => x.a), sampleRate: this.ctx.sampleRate });
+      return true;
+    } catch { this.halt(); return false; }
+  },
+  hint(n) { if (this.on) this.w.postMessage(n ? { type: 'hint', st: 'man', n } : { type: 'hint' }); },
+  halt() {
+    this.on = false;
+    try { this.node?.disconnect(); this.src?.disconnect(); } catch { /* لا شيء */ }
+    try { this.ctx?.close(); } catch { /* لا شيء */ }
+    this.ctx = this.src = this.node = null;
+  },
+  /* تنهي الجلسة وتعيد التقرير النهائي (أو null بعد ٥ ثوانٍ) */
+  stop() {
+    if (!this.on) return Promise.resolve(null);
+    this.halt();
+    return new Promise((res) => {
+      const t = setTimeout(() => res(null), 5000);
+      this.waiters.push((m) => { clearTimeout(t); res(m); });
+      this.w.postMessage({ type: 'stop' });
+    });
+  },
+  /* رقم كلمة المحرك ← رقم الكلمة في المقطع */
+  tok(i, n) { const w = this.words?.[i]; return w ? (w.srcs?.[0] ?? i) : n; },
+  ui() {
+    const el = $('#follow'); if (!el) return;
+    el.innerHTML = followText();
+  }
+};
+function followText() {
+  if (rc.type === 0) return '';
+  if (Follow.err) return '<span class="muted">المتابعة التلقائية غير متاحة على هذا الجهاز، فاستعيني بزرّي «أتممتُ الآية» و«تلميح».</span>';
+  if (Follow.ready) return '<b style="color:var(--ok)">✓ المتابعة التلقائية جاهزة</b><br><span class="muted">ستظهر الكلمات أمامكِ وحدها كلما قرأتِها.</span>';
+  return `<span class="muted">جاري تجهيز المتابعة التلقائية… ${AR(Math.round(Follow.p * 100))}٪<br>تُحمَّل مرة واحدة (نحو ٣٥ ميجا، ويُفضَّل الواي فاي). يمكنكِ البدء الآن بالأزرار.</span>`;
+}
+const MARK_CLS = { sub: 'err', omit: 'err', fixed: 'fx' };
+/* تحديث حي من المستمع أثناء التسجيل */
+function onFollow(m) {
+  if (rc.state !== 'rec' || !Follow.on) return;
+  const ws = rangeWords(rc.s, rc.from, rc.to), pos = Follow.tok(m.ptr, ws.length);
+  rc.marks = rc.marks || [];
+  m.marks.forEach((x, i) => { const c = MARK_CLS[x[0]]; if (c) rc.marks[Follow.tok(i, ws.length)] = c; });
+  if (pos > rc.pos) { rc.pos = pos; refreshPanel(); }
+  const cur = m.marks[m.ptr], note = $('#liveNote');
+  if (note) {
+    if (cur && cur[1].length) { note.textContent = `توقفنا هنا: سُمعت «${cur[1][cur[1].length - 1]}» وليست الكلمة الصحيحة. أعيديها، أو اضغطي «تلميح».`; note.className = 'livenote bad'; }
+    else if (cur && cur[2]) { note.textContent = 'خذي وقتكِ… وإن احتجتِ مساعدة فاضغطي «تلميح».'; note.className = 'livenote gold'; }
+    else { note.textContent = rc.pos ? 'أسمعكِ… أكملي' : 'أسمعكِ… ابدئي'; note.className = 'livenote'; }
+  }
+  if (m.done && !rc.autoEnd) { rc.autoEnd = true; setTimeout(() => { if (rc.state === 'rec') stopRec(false); }, 1500); }
+}
+/* التقرير النهائي ← meta.auto بمفاتيح "سورة:آية:كلمة" التي تقرؤها شاشة التقييم */
+function autoFromReport(m) {
+  const r = m?.report; if (!r) return null;
+  const ws = rangeWords(rc.s, rc.from, rc.to), key = (i) => { const x = ws[Follow.tok(i, ws.length)]; return x ? `${rc.s}:${x.a}:${x.i}` : null; };
+  const au = { omit: [], sub: [], hes: [], score: r.score, reached: r.reached, words: r.words };
+  rc.marks = [];
+  r.notes.forEach((n) => {
+    const k = key(n.i), j = Follow.tok(n.i, ws.length); if (!k) return;
+    if (n.kind === 'omit') { au.omit.push(k); rc.marks[j] = 'err'; }
+    else if (n.kind === 'sub' || n.kind === 'fixed') { au.sub.push({ k, said: (n.said || []).join(' ') }); rc.marks[j] = n.kind === 'sub' ? 'err' : 'fx'; }
+    else if (n.kind === 'hes') au.hes.push(k);
+  });
+  return au;
+}
 /* محاولات التدريب: خاصة بالحافظة، تُحفظ على جهازها فقط ولا تُرسل */
 const pracKey = () => `${rc.s}:${rc.from}-${rc.to}`;
 const pracCount = () => (S.practice || []).filter((x) => x.k === pracKey() && !x.done).length;
@@ -653,6 +759,7 @@ function renderRecite() {
   if (rc.state === 'idle') {
     recBox = `<button class="mic" data-act="rec" aria-label="ابدئي التسجيل"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3"/></svg></button>
       <p style="text-align:center;font-weight:700">اضغطي وابدئي التسميع</p>
+      ${rc.type === 0 ? '' : `<p class="small" style="text-align:center" id="follow">${followText()}</p>`}
       ${pracCount() ? `<p class="small muted" style="text-align:center">تدرّبتِ على هذا المقطع ${AR(pracCount())} ${pracCount() === 1 ? 'مرة' : 'مرات'}.</p>` : '<p class="small muted" style="text-align:center">بعد التسجيل تختارين: حفظه تدريباً خاصاً بكِ، أو اعتماده وإرساله للمعلمة.</p>'}
       ${rc.err ? `<div class="card" style="border-color:var(--warn)"><b>${esc(rc.err)}</b>
         <p class="small muted" style="margin-top:6px">حلول بديلة:</p>
@@ -661,12 +768,12 @@ function renderRecite() {
     recBox = `<button class="mic on" data-act="recStop" aria-label="أنهي التسجيل"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
       <div class="timer" id="timer">0:00</div><p style="text-align:center;font-weight:700">جاري التسجيل… اضغطي للإنهاء</p>
       ${recitePanel(false)}
-      ${rc.type === 0 ? '' : `<p class="small muted" style="text-align:center">كلما أتممتِ آية اضغطي «أتممتُ الآية» لتظهر أمامكِ، وإن توقفتِ فاضغطي «تلميح».</p>
+      ${rc.type === 0 ? '' : `${Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : ''}<p class="small muted" style="text-align:center">${Follow.on ? 'تظهر الكلمات وحدها كلما قرأتِها. وإن توقفتِ فاضغطي «تلميح»، وإن لم تظهر الآية فاضغطي «أتممتُ الآية».' : 'كلما أتممتِ آية اضغطي «أتممتُ الآية» لتظهر أمامكِ، وإن توقفتِ فاضغطي «تلميح».'}</p>
       <div class="grid2"><button class="btn ghost" data-act="hint">تلميح (الكلمة التالية)</button><button class="btn" data-act="ayahDone">أتممتُ الآية</button></div>
       <p class="small muted" style="text-align:center" id="hintN">التلميحات: ${AR(rc.hints.length)} · كل تلميح يُحتسب في التقييم</p>`}`;
   } else if (rc.state === 'review') {
     recBox = `<h3>اسمعي تسميعك قبل الإرسال</h3><audio controls src="${rc.url}"></audio>
-      ${rc.type === 0 ? '' : `${recitePanel(true)}<p class="small muted">${rc.hints.length ? `استخدمتِ ${AR(rc.hints.length)} تلميح (الكلمات الملوّنة بالذهبي)، وستطّلع عليها المعلمة.` : 'لم تستخدمي أي تلميح، أحسنتِ 👏'}</p>`}
+      ${rc.type === 0 ? '' : `${recitePanel(true)}${autoSummary()}<p class="small muted">${rc.hints.length ? `استخدمتِ ${AR(rc.hints.length)} تلميح (الكلمات الملوّنة بالذهبي)، وستطّلع عليها المعلمة.` : 'لم تستخدمي أي تلميح، أحسنتِ 👏'}</p>`}
       <h3 style="margin-top:14px">ماذا تريدين أن تفعلي بهذا التسميع؟</h3>
       <div class="stack">
         <button class="btn block" data-act="confirmSend">اعتماده تسميعاً نهائياً وإرساله للمعلمة</button>
@@ -708,6 +815,14 @@ function renderRecite() {
   };
   $('#rs').addEventListener('change', fix); $('#rf').addEventListener('change', fix); $('#rt').addEventListener('change', fix);
   if (rc.state === 'rec') tick();
+  if (rc.type !== 0) Follow.load();
+}
+function autoSummary() {
+  const au = rc.auto; if (!au) return '';
+  const n = au.omit.length + au.sub.length;
+  return `<div class="card" style="padding:10px;border-color:var(--blue)"><b>ملاحظات المتابعة التلقائية</b>
+    <p class="small" style="margin:4px 0">${n || au.hes.length ? `كلمات ناقصة: ${AR(au.omit.length)} · كلمات مُبدلة: ${AR(au.sub.length)} · تردد: ${AR(au.hes.length)}` : 'لم تُلحَظ كلمات ناقصة ولا مُبدلة، ما شاء الله.'}</p>
+    <p class="small muted" style="margin:0">تسمع الحروف فقط، لا الحركات ولا أحكام التجويد، والمعلمة تراجعها بالاستماع.</p></div>`;
 }
 function setBlob(b) { if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = ''; renderRecite(); }
 async function startRec() {
@@ -720,13 +835,16 @@ async function startRec() {
   recorder.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
   recorder.onstop = () => {
     recStream?.getTracks().forEach((t) => t.stop()); recStream = null; clearInterval(recTimer);
-    if (recorder._cancel) { recorder = null; return; }
+    if (recorder._cancel) { recorder = null; Follow.stop(); return; }
     recorder = null;
     if (!chunks.length) { rc.state = 'idle'; rc.err = 'التسجيل فارغ، حاولي مرة أخرى.'; renderRecite(); return; }
     rc.dur = Math.round((Date.now() - rc.t0) / 1000);
-    setBlob(new Blob(chunks, { type: chunks[0].type || mime || 'audio/webm' }));
+    const blob = new Blob(chunks, { type: chunks[0].type || mime || 'audio/webm' });
+    Follow.stop().then((m) => { rc.auto = autoFromReport(m); setBlob(blob); });
   };
-  recorder.start(1000); rc.state = 'rec'; rc.t0 = Date.now(); rc.pos = 0; rc.hints = []; renderRecite();
+  recorder.start(1000); rc.t0 = Date.now(); rc.pos = 0; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false;
+  if (rc.type !== 0) await Follow.start(recStream, rangeWords(rc.s, rc.from, rc.to));
+  rc.state = 'rec'; renderRecite();
 }
 function refreshPanel() {
   const old = $('#rv'); if (!old) return;
@@ -747,7 +865,7 @@ function stopRec(cancel) {
 }
 async function sendRec() {
   const p = me(), id = newId();
-  const sub = { id, uid: p.id, name: p.name, gid: p.gid, type: rc.type, s: rc.s, from: rc.from, to: rc.to, at: Date.now(), status: 'pending', hints: rc.type === 0 ? [] : rc.hints.slice(), meta: { practice: pracCount(), dur: rc.dur || 0 } };
+  const sub = { id, uid: p.id, name: p.name, gid: p.gid, type: rc.type, s: rc.s, from: rc.from, to: rc.to, at: Date.now(), status: 'pending', hints: rc.type === 0 ? [] : rc.hints.slice(), meta: { practice: pracCount(), dur: rc.dur || 0, ...(rc.auto && rc.type !== 0 ? { auto: rc.auto } : {}) } };
   if (Remote.on) {
     const b = $('[data-act="send"]'); if (b) { b.disabled = true; b.textContent = 'جاري الإرسال…'; }
     try { await Remote.sendSub(sub, rc.blob); } catch { netErr(); if (b) { b.disabled = false; b.textContent = 'نعم، اعتمدي وأرسلي'; } return; }
@@ -1165,12 +1283,12 @@ const ACT = {
     const ws = rangeWords(rc.s, rc.from, rc.to); if (rc.pos >= ws.length) { toast('أتممتِ المقطع كاملاً'); return; }
     const x = ws[rc.pos];
     rc.hints.push({ k: `${rc.s}:${x.a}:${x.i}`, w: x.w, t: Math.round((Date.now() - rc.t0) / 100) / 10 });
-    rc.pos++; refreshPanel();
+    rc.pos++; Follow.hint(); refreshPanel();
   },
   ayahDone: () => {
     const ws = rangeWords(rc.s, rc.from, rc.to); if (rc.pos >= ws.length) { toast('أتممتِ المقطع كاملاً'); return; }
-    const a = ws[rc.pos].a; while (rc.pos < ws.length && ws[rc.pos].a === a) rc.pos++;
-    refreshPanel();
+    const a = ws[rc.pos].a, p0 = rc.pos; while (rc.pos < ws.length && ws[rc.pos].a === a) rc.pos++;
+    Follow.hint(rc.pos - p0); refreshPanel();
   },
   seek: (el) => { const au = $('#gaud'); if (!au) return; au.currentTime = Math.max(0, +el.dataset.t - 4); au.play(); },
   recAgain: () => { if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null; rc.state = 'idle'; rc.err = ''; renderRecite(); },

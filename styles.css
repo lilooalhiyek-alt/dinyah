@@ -206,3 +206,9 @@ html.hc .dua p{color:#fff}
 .comp.ended{opacity:.85}
 .winner{font-weight:700;color:var(--gold);margin:4px 0 8px}
 .check input[data-crit],.check input[data-mem]{accent-color:var(--pri)}
+/* المتابعة التلقائية أثناء التسميع */
+.livenote{text-align:center;font-weight:700;margin:8px 0 0;padding:8px 10px;border-radius:12px;background:var(--soft);min-height:1.6em}
+.livenote.bad{background:rgba(179,38,30,.12);color:var(--bad)}
+.livenote.gold{color:var(--gold)}
+.w.fx{background:rgba(181,84,28,.15);color:var(--warn)}
+html.hc .livenote.bad{background:#3a0d0a}
