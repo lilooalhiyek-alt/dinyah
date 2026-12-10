@@ -905,7 +905,7 @@ const ACT = {
   size: (el) => { S.settings.size = +el.dataset.v; save(); applyLook(); me() ? route() : renderOnboard(); },
   hc: () => { S.settings.hc = !S.settings.hc; save(); applyLook(); me() ? (location.hash === '#mushaf' ? renderMushaf() : route()) : renderOnboard(); },
   onbNext: () => {
-    if (onb.step === 2) { const v = ($('#nm')?.value || '').trim(); onb.name = v; if (!v) { onb.err = 'اكتبي اسمك عشان تعرفك المعلمة.'; renderOnboard(); return; } }
+    if (onb.step === 2) { const v = ($('#nm')?.value || '').trim(); onb.name = v; if (!v) { onb.err = 'فضلاً اكتبي اسمكِ لتتعرّف عليكِ المعلمة.'; renderOnboard(); return; } }
     onb.err = ''; onb.step++; renderOnboard();
   },
   onbBack: () => { onb.err = ''; onb.step--; renderOnboard(); },
