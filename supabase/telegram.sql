@@ -99,9 +99,13 @@ create trigger dn_sub_notify after insert or update of status on public.dn_submi
 select cron.unschedule(jobname) from cron.job where jobname = 'dn-tg-hourly';
 select cron.schedule('dn-tg-hourly', '0 * * * *', $$select public.dn_tg_call('{"job":"hourly"}'::jsonb)$$);
 
--- رقم الجوال (طلب ليلى ١٠ ديسمبر): تكتبه الحافظة والمعلمة عند التسجيل، والبوت يربط به عند مشاركة الرقم.
-alter table public.dn_profiles add column if not exists phone text;
+-- رقم الجوال (طلب ليلى ١٠ ديسمبر): التطبيق يحفظه في dn_contacts، والبوت يربط به عند مشاركة الرقم.
 create or replace function public.dn_phone_key(p text) returns text language sql immutable as
 $$ select nullif(right(regexp_replace(translate(coalesce(p,''), '٠١٢٣٤٥٦٧٨٩', '0123456789'), '\D', '', 'g'), 9), '') $$;
-alter table public.dn_profiles add column if not exists phone_key text generated always as (public.dn_phone_key(phone)) stored;
-create index if not exists dn_profiles_phone_key on public.dn_profiles(phone_key);
+alter table public.dn_contacts add column if not exists phone_key text generated always as (public.dn_phone_key(phone)) stored;
+create index if not exists dn_contacts_phone_key on public.dn_contacts(phone_key);
+
+-- الإتاحة التلقائية مقفلة في المشروع، فالبوت (service_role) يحتاج صلاحيات صريحة
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;

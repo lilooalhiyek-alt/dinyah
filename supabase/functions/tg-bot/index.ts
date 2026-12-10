@@ -93,7 +93,8 @@ async function onContact(chat: number, m: any) {
   if (!c || c.user_id !== m.from?.id) return send(chat, "فضلاً شاركي رقمكِ أنتِ بالضغط على الزر في الأسفل.", shareBtn);
   const key = phoneKey(c.phone_number);
   if (key.length < 9) return send(chat, "لم نتمكن من قراءة الرقم، حاولي مرة أخرى.", shareBtn);
-  const rows = await db(`dn_profiles?phone_key=eq.${key}&select=id,name,role&order=created_at.desc`);
+  const cs = await db(`dn_contacts?phone_key=eq.${key}&select=user_id&order=updated_at.desc`);
+  const rows = cs.length ? await db(`dn_profiles?id=in.(${cs.map((c: any) => c.user_id).join(",")})&select=id,name,role&order=created_at.desc`) : [];
   if (!rows.length)
     return send(chat, `لم نجد حساباً في مثاني بهذا الرقم.\nتأكدي أنكِ كتبتِ رقم جوالكِ نفسه عند التسجيل في التطبيق، ثم اضغطي الزر مرة أخرى.`, shareBtn);
   const p = rows[0];
