@@ -336,12 +336,12 @@ function mastery(subs) {
 const rangeLabel = (s, f, t) => `سورة ${sura(s).name} · ${f === t ? 'الآية ' + AR(f) : 'الآيات ' + AR(f) + ' – ' + AR(t)}`;
 
 /* ---------- التوجيه ---------- */
-const ROUTES = { home: renderHome, mushaf: renderMushaf, recite: renderRecite, halaqa: renderHalaqa, settings: renderSettings };
+const ROUTES = { home: renderHome, mushaf: renderMushaf, recite: renderRecite, halaqa: renderHalaqa, settings: renderSettings, comps: () => renderSub('comps'), reports: () => renderSub('reports'), invite: () => renderSub('invite'), about: renderAbout };
 function route() {
   if (!Q) return;
   closeSheet();
-  if (!me()) { $('#tabs').hidden = true; $('#btnSettings').hidden = true; renderOnboard(); return; }
-  $('#tabs').hidden = false; $('#btnSettings').hidden = false;
+  if (!me()) { $('#tabs').hidden = true; $('#btnMenu').hidden = true; renderOnboard(); return; }
+  $('#tabs').hidden = false; $('#btnMenu').hidden = false;
   let r = (location.hash || '#home').slice(1);
   if (!ROUTES[r]) r = 'home';
   $$('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === r));
@@ -354,6 +354,74 @@ function route() {
 }
 const go = (r) => { if (location.hash === '#' + r) route(); else location.hash = r; };
 const view = (html) => { $('#view').innerHTML = html; };
+
+/* ---------- القائمة الجانبية (☰) ----------
+   كل الخيارات الثانوية هنا، وتبقى الشاشات لمحتواها الأساسي وزر أو زرّين فقط.
+   أي شاشة تقدر تضيف قسماً خاصاً بها عبر DRAWER_EXTRA[اسم الشاشة] = () => html */
+const DRAWER_EXTRA = {};
+const curRoute = () => (location.hash || '#home').slice(1);
+const ICON = {
+  home: 'M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  mushaf: 'M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5Zm0 0v14.5',
+  recite: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3',
+  halaqa: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3 2.8 3 5.5',
+  comps: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6v4H9z',
+  reports: 'M5 3h10l4 4v14H5zM9 12h6M9 16h6M9 8h3',
+  invite: 'M16 11a4 4 0 1 0-8 0M4 21c0-3.5 3.6-6 8-6M19 14v6M16 17h6',
+  settings: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4',
+  tg: 'M21 4 3 11l6 2 2 6 3-4 5 4z',
+  about: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 11v6M12 7.5v.5',
+  moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+};
+const ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
+function drawerHTML() {
+  const r = curRoute(), st = S.settings, t = isTeacher(), g = myGroup();
+  const link = (h, k, l, extra = '') => `<a href="#${h}" class="ditem ${r === h ? 'on' : ''}">${ico(k)}<span class="grow">${l}</span>${extra}</a>`;
+  const sw = (act, k, l, on) => `<button class="ditem" data-act="${act}" role="switch" aria-checked="${!!on}">${ico(k)}<span class="grow">${l}</span><i class="sw ${on ? 'on' : ''}"></i></button>`;
+  const tgNeed = Remote.on && CONFIG.telegramBot && tgState.linked === false;
+  return `<div class="dhead"><div><b>${esc(me()?.name || '')}</b><br><span class="small muted">${t ? 'معلمة' : 'حافظة'}${g ? ' · ' + esc(g.name) : ''}</span></div>
+      <button class="icon-btn" data-act="drawerClose" aria-label="إغلاق القائمة">✕</button></div>
+    ${DRAWER_EXTRA[r] ? `<div class="dsec">${DRAWER_EXTRA[r]()}</div>` : ''}
+    <nav class="dsec">
+      ${link('home', 'home', 'الرئيسية')}${link('mushaf', 'mushaf', 'المصحف')}${link('recite', 'recite', 'التسميع')}${link('halaqa', 'halaqa', t ? 'الحلقة والتقييم' : 'حلقتي')}
+      ${g ? link('comps', 'comps', 'المنافسات') : ''}
+      ${t && g ? link('reports', 'reports', 'تقارير الحافظات') + link('invite', 'invite', 'دعوة الحافظات') : ''}
+    </nav>
+    <div class="dsec">
+      ${sw('dark', 'moon', 'الوضع الليلي', st.dark && !st.hc)}
+      ${sw('hc', 'eye', 'تباين عالٍ (لضعف النظر)', st.hc)}
+      <div class="dsize"><span>حجم الخط</span><button class="sizebtn" data-act="fs" data-d="-1" aria-label="تصغير الخط">أ−</button><b>${SIZE_NAMES[st.size]}</b><button class="sizebtn" data-act="fs" data-d="1" aria-label="تكبير الخط">أ+</button></div>
+    </div>
+    <div class="dsec">
+      ${link('settings', 'settings', 'الإعدادات')}
+      ${Remote.on && CONFIG.telegramBot ? (tgNeed ? `<button class="ditem" data-act="tgLink">${ico('tg')}<span class="grow">ربط تيليجرام</span><i class="dot"></i></button>` : `<a href="#settings" class="ditem">${ico('tg')}<span class="grow">تيليجرام</span><span class="small muted">${tgState.linked ? 'مربوط ✅' : ''}</span></a>`) : ''}
+      ${link('about', 'about', 'عن مَثَانِي')}
+    </div>`;
+}
+function renderDrawer() { const d = $('#drawer'); if (!d.hidden) d.innerHTML = drawerHTML(); }
+function openDrawer() {
+  if (!me()) return;
+  const d = $('#drawer'); d.innerHTML = drawerHTML(); d.hidden = false; $('#drawerBg').hidden = false;
+  requestAnimationFrame(() => { d.classList.add('open'); $('#drawerBg').classList.add('open'); });
+  $('#btnMenu').setAttribute('aria-expanded', 'true'); d.querySelector('.ditem')?.focus({ preventScroll: true });
+  refreshTg(() => { renderDrawer(); updMenuDot(); });
+}
+function closeDrawer() {
+  const d = $('#drawer'); if (d.hidden) return;
+  d.classList.remove('open'); $('#drawerBg').classList.remove('open'); $('#btnMenu').setAttribute('aria-expanded', 'false');
+  setTimeout(() => { if (!d.classList.contains('open')) { d.hidden = true; $('#drawerBg').hidden = true; } }, 220);
+}
+const updMenuDot = () => { const dot = $('#menuDot'); if (dot) dot.hidden = !(Remote.on && CONFIG.telegramBot && tgState.linked === false); };
+/* عنوان الصفحات الفرعية (المنافسات/التقارير/الدعوة) */
+function renderSub(kind) {
+  const g = myGroup();
+  if (!g) { go('halaqa'); return; }
+  const titles = { comps: 'المنافسات', reports: 'تقارير الحافظات', invite: 'دعوة الحافظات' };
+  if (kind !== 'comps' && !isTeacher()) { go('halaqa'); return; }
+  view(`<h1>${titles[kind]}</h1><p class="muted">${esc(g.name)}</p>${halaqaBody(kind, g)}`);
+}
 
 /* ---------- التسجيل السهل ---------- */
 let onb = { step: 1, name: '', phone: '', role: 'student', err: '' };
@@ -434,7 +502,7 @@ async function finishOnboard(gid, role) {
 
 /* ---------- الرئيسية ---------- */
 function renderHome() {
-  refreshTg(() => { if ((location.hash || '#home').slice(1) === 'home' && $('#sheet').hidden) renderHome(); });
+  refreshTg(updMenuDot);
   const p = me(), g = myGroup(), w = wird();
   const h = new Date().getHours();
   const hi = h < 12 ? 'صباح الخير' : 'مساء الخير';
@@ -448,9 +516,8 @@ function renderHome() {
       <span class="num">${AR(pend)}</span><span class="grow"><b>تسميعات تنتظر تقييمك</b><br><span class="muted small">${esc(g.name)} · الرمز ${AR(g.code)}</span></span><span aria-hidden="true">‹</span></a>`;
   }
   view(`
-  <div class="row between" style="margin-bottom:10px"><div><div class="muted small">${hi}</div><h1 style="margin:0">${esc(p.name)}</h1></div></div>
+  <div style="margin-bottom:12px"><div class="muted small">${hi}</div><h1 style="margin:0">${esc(p.name)}</h1></div>
   ${teacherCard}
-  ${tgCard(true)}
   <section class="card pri">
     <div class="row between"><b>ورد اليوم</b><span class="small muted">${g ? esc(g.kind === 'hifz' ? 'مجتمع حفظ' : 'حفظ وتجويد') : 'ورد افتراضي'}</span></div>
     <h2 style="margin:8px 0 10px;font-size:1.3rem">${rangeLabel(w.s, w.from, w.to)}</h2>
@@ -458,13 +525,13 @@ function renderHome() {
     <p class="small muted" style="margin:8px 0 14px">حفظتِ ${AR(done)} من ${AR(total)} آيات</p>
     <div class="grid2"><button class="btn light" data-act="startWird">أكملي الحفظ</button><a class="btn light" href="#recite" style="background:transparent;color:var(--on-pri)">سمّعي الآن</a></div>
   </section>
-  <div class="grid3" style="margin-bottom:14px">
-    <div class="stat"><b>${AR(streak())}</b><span>يوم مداومة</span></div>
-    <div class="stat"><b>${ms == null ? '—' : AR(ms) + '٪'}</b><span>نسبة الإتقان</span></div>
-    <div class="stat"><b>${AR(memCount())}</b><span>آية محفوظة</span></div>
-  </div>
-  <section class="card"><h3>هذا الأسبوع</h3>
-    <div class="days">${weekDays().map((d) => `<div><i class="${d.on ? 'on' : ''} ${d.today ? 'today' : ''}">${d.on ? '✓' : ''}</i>${d.n}</div>`).join('')}</div>
+  <section class="card">
+    <div class="grid3 flat">
+      <div class="stat"><b>${AR(streak())}</b><span>يوم مداومة</span></div>
+      <div class="stat"><b>${ms == null ? '—' : AR(ms) + '٪'}</b><span>نسبة الإتقان</span></div>
+      <div class="stat"><b>${AR(memCount())}</b><span>آية محفوظة</span></div>
+    </div>
+    <div class="days" aria-label="أيام هذا الأسبوع">${weekDays().map((d) => `<div><i class="${d.on ? 'on' : ''} ${d.today ? 'today' : ''}">${d.on ? '✓' : ''}</i>${d.n}</div>`).join('')}</div>
   </section>
   ${last ? `<a class="card item" href="#halaqa"><span class="num">${AR(last.grade.score)}</span><span class="grow"><b>آخر تقييم: ${gradeWord(last.grade.score)}</b><br><span class="muted small">${rangeLabel(last.s, last.from, last.to)}</span></span><span aria-hidden="true">‹</span></a>` : ''}
   ${!g ? `<section class="card"><h3>لم تنضمّي إلى حلقة بعد</h3><p class="muted small">اكتبي رمز الحلقة من المعلمة.</p>
@@ -511,15 +578,7 @@ function renderMushaf() {
       <button class="icon-btn" data-act="pg" data-d="1" aria-label="الصفحة التالية" ${pg >= 604 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     </div>
     <div class="seg" style="margin-top:8px">${MODES.map(([id, l]) => `<button class="${st.mode === id ? 'on' : ''}" data-act="mode" data-v="${id}">${l}</button>`).join('')}</div>
-    <div class="tools">
-      <button class="sizebtn" data-act="fs" data-d="-1" aria-label="تصغير الخط">أ−</button>
-      <span class="small" style="min-width:4.5em;text-align:center;font-weight:700">${SIZE_NAMES[st.size]}</span>
-      <button class="sizebtn" data-act="fs" data-d="1" aria-label="تكبير الخط">أ+</button>
-      <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc">تباين عالي</button>
-      <button class="toggle ${st.taj ? 'on' : ''}" data-act="taj">ألوان التجويد</button>
-      <button class="toggle ${st.lines ? 'on' : ''}" data-act="lines">آية في كل سطر</button>
-    </div>
-    <p class="hint">${hint}</p>
+    <p class="hint">${hint} <button class="linkbtn" data-act="drawerOpen">خيارات العرض ☰</button></p>
   </div>
   <article class="page" id="page">${html}
     ${st.taj ? `<div class="legend">${LEGEND.map(([c, l]) => `<span class="tj-${c}">${l}</span>`).join('')}</div>` : ''}
@@ -532,6 +591,10 @@ function renderMushaf() {
   if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
   bindSwipe($('#page'));
 }
+DRAWER_EXTRA.mushaf = () => { const st = S.settings; return `<div class="dlabel">خيارات المصحف</div>
+  <button class="ditem" data-act="taj" role="switch" aria-checked="${!!st.taj}">${ico('mushaf')}<span class="grow">ألوان التجويد</span><i class="sw ${st.taj ? 'on' : ''}"></i></button>
+  <button class="ditem" data-act="lines" role="switch" aria-checked="${!!st.lines}">${ico('reports')}<span class="grow">آية في كل سطر</span><i class="sw ${st.lines ? 'on' : ''}"></i></button>
+  <button class="ditem" data-act="index">${ico('list')}<span class="grow">فهرس السور والأجزاء</span></button>`; };
 function bindSwipe(el) {
   if (!el) return; let x0 = null, y0 = null;
   el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
@@ -1136,22 +1199,28 @@ function renderHalaqa() {
     view(`<h1>${esc(g.name)}</h1><p class="muted">${g.kind === 'hifz' ? 'مجتمع حفظ' : 'مجتمع حفظ وتجويد'} · المعلمة ${esc(g.teacher)}</p>
       <section class="card pri"><b>الورد الحالي</b><h2 style="margin:6px 0">${rangeLabel(g.wird.s, g.wird.from, g.wird.to)}</h2>
       ${g.question ? `<p class="small" style="margin:0">سؤال التدبر: ${esc(g.question)}</p>` : ''}</section>
-      ${(() => { const cs = compsFor(g, false); return cs.length ? `<h3>المنافسات</h3>${renderCompsInto(cs, false)}` : ''; })()}
+      ${(() => { const cs = compsFor(g, false); return cs.length ? `<a class="card item" href="#comps"><span class="num">🏆</span><span class="grow"><b>${cs.length === 1 ? esc(cs[0].title) : 'منافسات جارية: ' + AR(cs.length)}</b><br><span class="muted small">اطّلعي على ترتيبكِ</span></span><span aria-hidden="true">‹</span></a>` : ''; })()}
       ${reportCard(rep, 'تقريرك هذا الأسبوع')}
       <h3>تسميعاتي</h3><div class="list">${subs.map((x) => subCard(x, false)).join('') || '<div class="empty">لم تسمّعي بعد. ابدئي من صفحة التسميع.</div>'}</div>`);
     return;
   }
+  const tabs = [['subs', 'التسميعات'], ['members', 'الحافظات'], ['wird', 'الورد']];
+  if (!tabs.some(([id]) => id === hTab)) hTab = 'subs';
+  const body = halaqaBody(hTab, g);
+  view(`<h1>${esc(g.name)}</h1><p class="muted">${g.kind === 'hifz' ? 'مجتمع حفظ' : 'مجتمع حفظ وتجويد'} · الرمز ${AR(g.code)}</p>
+    <div class="seg" style="margin-bottom:14px">${tabs.map(([id, l]) => `<button class="${hTab === id ? 'on' : ''}" data-act="hTab" data-v="${id}">${l}</button>`).join('')}</div>${body}`);
+}
+function halaqaBody(kind, g) {
   const subs = S.subs.filter((x) => x.gid === g.id);
-  const tabs = [['subs', 'التسميعات'], ['members', 'الحافظات'], ['wird', 'الورد'], ['comp', 'المنافسات'], ['reports', 'التقارير'], ['invite', 'الدعوة']];
   let body = '';
-  if (hTab === 'subs') {
+  if (kind === 'subs') {
     const pend = subs.filter((x) => x.status === 'pending'), done = subs.filter((x) => x.status !== 'pending').reverse();
     body = `<h3>بانتظار تقييمك (${AR(pend.length)})</h3><div class="list">${pend.map((x) => subCard(x, true)).join('') || '<div class="empty">لا توجد تسميعات جديدة.</div>'}</div>
       ${done.length ? `<h3 style="margin-top:16px">تم تقييمها</h3><div class="list">${done.map((x) => subCard(x, true)).join('')}</div>` : ''}`;
-  } else if (hTab === 'members') {
+  } else if (kind === 'members') {
     const ms = members(g);
     body = `<p class="muted small">الترتيب بحسب الإتقان والمداومة، لا بحسب الكمية.</p><div class="list">${ms.map((m) => `<div class="item"><span class="num">${esc(m.name.slice(0, 1))}</span><span class="grow"><b>${esc(m.name)}</b><br><span class="muted small">${AR(m.count)} تسميع</span></span><b>${m.ms == null ? '—' : AR(m.ms) + '٪'}</b></div>`).join('') || '<div class="empty">لم تنضمّ أي حافظة بعد. شاركي رمز الحلقة من تبويب «الدعوة».</div>'}</div>`;
-  } else if (hTab === 'wird') {
+  } else if (kind === 'wird') {
     const w = g.wird;
     body = `<section class="card"><h3>ورد الحلقة</h3>
       <label class="lbl" for="ws">السورة</label><select id="ws" class="inp">${Q.surahs.map((s) => `<option value="${s.n}" ${s.n === w.s ? 'selected' : ''}>${AR(s.n)}. ${esc(s.name)}</option>`).join('')}</select>
@@ -1160,16 +1229,19 @@ function renderHalaqa() {
       <select id="wh" class="inp">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === (g.remindHour ?? 17) ? 'selected' : ''}>${hourLabel(h)}</option>`).join('')}</select>
       <label class="lbl" for="wq">سؤال التدبر للورد (اختياري)</label><textarea id="wq" class="inp" placeholder="سؤال يظهر للحافظات في تبويب التدبر لآيات الورد">${esc(g.question || '')}</textarea>
       <button class="btn block" style="margin-top:12px" data-act="saveWird">احفظي الورد</button></section>`;
-  } else if (hTab === 'comp') {
+  } else if (kind === 'comps' && !isTeacher()) {
+    const cs = compsFor(g, false);
+    body = cs.length ? renderCompsInto(cs, false) : '<div class="empty">لا توجد منافسات حالياً. ستظهر هنا حين تبدأ المعلمة منافسة.</div>';
+  } else if (kind === 'comps') {
     const cs = compsFor(g, true);
     body = `<button class="btn block" data-act="newComp">+ منافسة جديدة</button>
       <p class="small muted" style="margin:8px 0 12px">تختارين المدة والمشاركات وطريقة احتساب النقاط، ويظهر الترتيب للحافظات المشاركات مباشرة.</p>
       ${cs.length ? renderCompsInto(cs, true) : '<div class="empty">لا توجد منافسات بعد.</div>'}`;
-  } else if (hTab === 'reports') {
+  } else if (kind === 'reports') {
     const ms = members(g);
     body = `<p class="muted small">تقرير أولي محسوب من تقييمات آخر ٧ أيام. التقرير الذكي بأسلوب الحفظ المتقن يتفعّل بعد ربط الذكاء الاصطناعي.</p>
       ${ms.map((m) => reportCard(report(m.id), m.name)).join('') || '<div class="empty">تظهر التقارير بعد أول تقييم.</div>'}`;
-  } else {
+  } else if (kind === 'invite') {
     const link = CONFIG.telegramBot ? `https://t.me/${CONFIG.telegramBot}?start=${g.code}` : '';
     const msg = `السلام عليكم ورحمة الله، انضمّي إلى ${g.name} في تطبيق ${CONFIG.appName}.\nرمز الحلقة: ${g.code}${link ? '\n' + link : ''}`;
     body = `<section class="card" style="text-align:center"><p class="muted">رمز الحلقة</p><div class="bigcode">${esc(g.code)}</div>
@@ -1182,8 +1254,7 @@ function renderHalaqa() {
       <div class="tg"><small>للمعلمة · كل خميس</small>ملخص الأسبوع جاهز: عدد الحافظات اللاتي سمّعن، ومن تحتاج إلى متابعة.</div>
       <div class="tg"><small>لصاحبة المشروع · قبل ٣٠ يوماً و٧ أيام من أي سداد سنوي</small>تذكير سداد سنوي: الاشتراك يتجدد قريباً.</div>`;
   }
-  view(`<h1>${esc(g.name)}</h1><p class="muted">${g.kind === 'hifz' ? 'مجتمع حفظ' : 'مجتمع حفظ وتجويد'} · الرمز ${AR(g.code)}</p>
-    <div class="row" style="gap:8px;margin-bottom:14px">${tabs.map(([id, l]) => `<button class="chip ${hTab === id ? 'on' : ''}" data-act="hTab" data-v="${id}">${l}</button>`).join('')}</div>${body}`);
+  return body;
 }
 function members(g) {
   const map = new Map();
@@ -1268,20 +1339,19 @@ function drawGrade(x, ro) {
   }
   const sc = scoreOf(x);
   openSheet(`
-    <div class="row between"><b>${ro ? 'تقييمك' : 'تقييم ' + esc(x.name)}</b><button class="icon-btn" data-act="close" aria-label="إغلاق">✕</button></div>
+    <div class="ghead"><div class="grow"><b>${ro ? 'تقييمك' : 'تقييم ' + esc(x.name)}</b></div><div class="gscore"><span id="score">${AR(sc)}</span><small id="scoreW">${gradeWord(sc)}</small></div><button class="icon-btn" data-act="close" aria-label="إغلاق">✕</button></div>
     <p class="muted small">${TYPES[x.type].l} · ${rangeLabel(x.s, x.from, x.to)}${x.meta?.dur ? ` · المدة ${fmtDur(x.meta.dur)}` : ''}${x.meta?.practice ? ` · تدرّبت قبله ${AR(x.meta.practice)} ${x.meta.practice === 1 ? 'مرة' : 'مرات'}` : ''}</p>
     ${gradeUrl ? `<audio controls id="gaud" src="${gradeUrl}"></audio>` : '<p class="muted small">التسجيل الصوتي غير متوفر على هذا الجهاز.</p>'}
-    ${x.meta?.auto && !ro ? `<div class="card" style="margin:8px 0;padding:10px;border-color:var(--blue)"><b>ملاحظات المستمع الآلي</b><p class="small muted" style="margin:4px 0">علّم المستمع ${AR((x.meta.auto.omit || []).length)} كلمة ناقصة و${AR((x.meta.auto.sub || []).length)} كلمة مُبدلة، وهي مظلّلة أدناه ومحسوبة مبدئياً. راجعيها بالاستماع وعدّلي ما يلزم؛ فهو لا يسمع الحركات ولا أحكام التجويد.</p>${(x.meta.auto.sub || []).length ? `<p class="small" style="margin:0">${x.meta.auto.sub.map((y) => `سُمعت «${esc(y.said)}»`).join('، ')}</p>` : ''}</div>` : ''}
+    ${x.meta?.auto && !ro && ((x.meta.auto.omit || []).length + (x.meta.auto.sub || []).length) ? `<details class="gnote" style="border-color:var(--blue)"><summary>ملاحظات المستمع الآلي (${AR((x.meta.auto.omit || []).length + (x.meta.auto.sub || []).length)})</summary><p class="small muted" style="margin:4px 0">علّم المستمع ${AR((x.meta.auto.omit || []).length)} كلمة ناقصة و${AR((x.meta.auto.sub || []).length)} كلمة مُبدلة، وهي مظلّلة أدناه ومحسوبة مبدئياً. راجعيها بالاستماع وعدّلي ما يلزم؛ فهو لا يسمع الحركات ولا أحكام التجويد.</p>${(x.meta.auto.sub || []).length ? `<p class="small" style="margin:0">${x.meta.auto.sub.map((y) => `سُمعت «${esc(y.said)}»`).join('، ')}</p>` : ''}</details>` : ''}
     ${x.meta?.source === 'telegram' ? '<p class="small muted">وصل هذا التسميع رسالةً صوتية عبر تيليجرام. إن لم يعمل الصوت هنا (بعض أجهزة الآيفون)، فاستمعي إليه في محادثة البوت.</p>' : ''}
-    ${hints.length ? `<div class="card" style="margin:8px 0;padding:10px"><b>طلبت ${AR(hints.length)} تلميح أثناء التسميع</b><p class="small muted" style="margin:4px 0">اضغطي على الكلمة لسماع المقطع الذي قبلها.</p>
-      <div class="row" style="flex-wrap:wrap;gap:6px">${hints.map((h) => `<button class="btn ghost sm" data-act="seek" data-t="${h.t}"><span class="word">${esc(h.w)}</span> · ${Math.floor(h.t / 60)}:${String(Math.floor(h.t % 60)).padStart(2, '0')}</button>`).join('')}</div></div>` : ''}
-    <div class="row between" style="margin:8px 0"><div><div class="score" id="score">${AR(sc)}</div><div class="small muted" id="scoreW">${gradeWord(sc)}</div></div>
-    ${ro ? '' : '<span class="small muted" style="max-width:55%">اضغطي على الكلمة التي فيها خطأ لتظهر ملوّنةً للحافظة.</span>'}</div>
+    ${hints.length ? `<details class="gnote"><summary>طلبت ${AR(hints.length)} تلميح أثناء التسميع</summary><p class="small muted" style="margin:4px 0">اضغطي على الكلمة لسماع المقطع الذي قبلها.</p>
+      <div class="row" style="flex-wrap:wrap;gap:6px">${hints.map((h) => `<button class="btn ghost sm" data-act="seek" data-t="${h.t}"><span class="word">${esc(h.w)}</span> · ${Math.floor(h.t / 60)}:${String(Math.floor(h.t % 60)).padStart(2, '0')}</button>`).join('')}</div></details>` : ''}
+    ${ro ? '' : '<p class="small muted" style="margin:10px 0 4px">اضغطي على الكلمة التي فيها خطأ لتظهر ملوّنةً للحافظة.</p>'}
     <div class="ayahbig" style="text-align:right;font-size:calc(var(--q) * .95)">${ayat}</div>
-    <h3 style="margin-top:14px">الملاحظات حسب نوع التقييم</h3>
+    <h3 style="margin-top:14px">الأخطاء</h3>
     ${T.cats.map((c) => `<div class="counter"><span class="grow">${CATS[c][0]}<br><span class="small muted">−${AR(CATS[c][1])} لكل مرة</span></span>
       ${ro ? '' : `<button data-act="cnt" data-c="${c}" data-d="-1" aria-label="أقل">−</button>`}<output id="c_${c}">${AR(gr.counts[c] || 0)}</output>${ro ? '' : `<button data-act="cnt" data-c="${c}" data-d="1" aria-label="أكثر">+</button>`}</div>`).join('')}
-    ${T.rules ? `<h3 style="margin-top:14px">قائمة أحكام الآيات</h3><p class="small muted">حدّدي الحكم الذي لم يُضبط (−١ لكل حكم).</p>${rules || '<p class="muted small">لا توجد أحكام مسجّلة.</p>'}` : ''}
+    ${T.rules ? `<details class="gnote" style="margin-top:14px" ${gr.rules.size ? 'open' : ''}><summary>أحكام التجويد في الآيات</summary><p class="small muted">حدّدي الحكم الذي لم يُضبط (−١ لكل حكم).</p>${rules || '<p class="muted small">لا توجد أحكام مسجّلة.</p>'}</details>` : ''}
     <label class="lbl" for="gnote">ملاحظة للحافظة</label>
     <textarea id="gnote" class="inp" ${ro ? 'readonly' : ''}>${esc(gr.note)}</textarea>
     ${ro ? '' : '<button class="btn block" style="margin-top:12px" data-act="saveGrade">اعتمدي التقييم</button>'}`);
@@ -1292,26 +1362,29 @@ function updScore(x) { const sc = scoreOf(x); $('#score').textContent = AR(sc); 
 
 /* ---------- الإعدادات ---------- */
 function renderSettings() {
-  refreshTg(() => { if ((location.hash || '').slice(1) === 'settings') renderSettings(); });
+  refreshTg(() => { if (curRoute() === 'settings') renderSettings(); });
   const st = S.settings, p = me();
   $$('#tabs a').forEach((a) => a.classList.remove('on'));
   view(`<h1>الإعدادات</h1>
-  <section class="card"><h3>حجم الخط</h3>
+  <section class="card"><h3>القراءة</h3>
     <div class="preview" style="font-size:${QS[st.size]}px;margin-bottom:10px">ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِینَ</div>
     <div class="sizes">${SIZE_NAMES.map((n, i) => `<button data-act="size" data-v="${i}" class="${st.size === i ? 'on' : ''}">${n}</button>`).join('')}</div>
-    <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="margin-top:10px;min-height:56px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>
-    <button class="toggle ${st.dark ? 'on' : ''}" data-act="dark" style="margin-top:10px;min-height:56px">${st.dark ? '✓ ' : ''}الوضع الليلي (ألطف على العين في الظلام)</button>
-    <p class="small muted" style="margin-top:8px">ويمكنكِ أيضاً تكبير الصفحة بإصبعين.</p></section>
-  <section class="card"><h3>اسمك</h3><div class="row"><input id="pname" class="inp" style="flex:1" value="${esc(p.name)}" aria-label="الاسم"><button class="btn" data-act="saveName">احفظي</button></div></section>
+    <div class="seg" style="margin-top:10px"><button class="${!st.dark && !st.hc ? 'on' : ''}" data-act="look" data-v="light">فاتح</button><button class="${st.dark && !st.hc ? 'on' : ''}" data-act="look" data-v="dark">ليلي</button><button class="${st.hc ? 'on' : ''}" data-act="look" data-v="hc">تباين عالٍ</button></div></section>
+  <section class="card"><h3>بياناتي</h3>
+    <label class="lbl" for="pname">الاسم</label><input id="pname" class="inp" value="${esc(p.name)}">
+    <label class="lbl" for="pphone">رقم الجوال (اختياري، لا يظهر لأحد)</label><input id="pphone" class="inp" style="text-align:right" type="tel" inputmode="tel" dir="ltr" value="${esc(showPhone(S.phone))}" placeholder="05xxxxxxxx">
+    <button class="btn block" style="margin-top:12px" data-act="saveMe">احفظي</button></section>
   ${tgCard(false)}
-  <section class="card"><h3>رقم الجوال</h3><p class="small muted">لاستلام التقارير والتنبيهات عبر تيليجرام. لا يظهر لأحد.</p>
-    <div class="row"><input id="pphone" class="inp" style="flex:1;text-align:right" type="tel" inputmode="tel" dir="ltr" value="${esc(showPhone(S.phone))}" placeholder="05xxxxxxxx" aria-label="رقم الجوال"><button class="btn" data-act="savePhone">احفظي</button></div></section>
-  ${Remote.on ? `<section class="card"><h3>حسابك</h3><p class="small muted">بياناتك محفوظة في قاعدة البيانات ومربوطة بهذا الجهاز والمتصفح. يُرجى عدم مسح بيانات المتصفح حتى لا يضيع حسابكِ.</p></section>` : `<section class="card"><h3>تجربة التطبيق</h3><p class="small muted">البيانات محفوظة في هذا الجهاز مؤقتاً. بدّلي بين واجهة الحافظة وواجهة المعلمة لتجربة الدورة كاملة: سمّعي كحافظة، ثم قيّمي كمعلمة.</p>
+  ${Remote.on ? '' : `<section class="card"><h3>تجربة التطبيق</h3><p class="small muted">البيانات محفوظة في هذا الجهاز مؤقتاً. بدّلي بين الواجهتين لتجربة الدورة كاملة.</p>
     <div class="seg"><button class="${!isTeacher() ? 'on' : ''}" data-act="role" data-v="student">واجهة الحافظة</button><button class="${isTeacher() ? 'on' : ''}" data-act="role" data-v="teacher">واجهة المعلمة</button></div></section>`}
-  <section class="card"><h3>أضيفيه إلى الشاشة الرئيسية</h3>
-    <p class="small"><b>آيفون:</b> افتحي الرابط في Safari ← زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</p>
-    <p class="small" style="margin:0"><b>أندرويد:</b> افتحي الرابط في Chrome ← القائمة ⋮ ← «تثبيت التطبيق».</p></section>
-  <section class="card dua">
+  <details class="card more"><summary>الحساب على هذا الجهاز</summary>
+    ${Remote.on ? '<p class="small muted">بياناتكِ محفوظة في قاعدة البيانات ومربوطة بهذا الجهاز والمتصفح. يُرجى عدم مسح بيانات المتصفح حتى لا يضيع حسابكِ.</p>' : ''}
+    <button class="btn ghost block" data-act="reset" style="border-color:var(--bad);color:var(--bad)">${Remote.on ? 'اخرجي من الحساب على هذا الجهاز' : 'امسحي بيانات هذا الجهاز'}</button>
+    <div id="resetBox"></div></details>`);
+}
+function renderAbout() {
+  $$('#tabs a').forEach((a) => a.classList.remove('on'));
+  view(`<section class="card dua">
     <div class="dua-title">عن مَثَانِي</div>
     <p class="dua-basmala">بسم الله، توكلتُ على الله، ولا حول ولا قوة إلا بالله</p>
     <div class="dua-sep" aria-hidden="true">۞</div>
@@ -1320,12 +1393,13 @@ function renderSettings() {
     <div class="dua-sep" aria-hidden="true">۞</div>
     <p class="dua-ask">لا تنسوني من الدعاء</p>
   </section>
-  <section class="card"><details class="about"><summary>المصادر والتراخيص</summary>
+  <section class="card"><h3>أضيفيه إلى الشاشة الرئيسية</h3>
+    <p class="small"><b>آيفون:</b> افتحي الرابط في Safari ← زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</p>
+    <p class="small" style="margin:0"><b>أندرويد:</b> افتحي الرابط في Chrome ← القائمة ⋮ ← «تثبيت التطبيق».</p></section>
+  <details class="card more"><summary>المصادر والتراخيص</summary>
     <p class="small">نص المصحف: الرسم العثماني برواية حفص، وترقيم صفحات المصحف المدني (٦٠٤ صفحة).</p>
     <p class="small">بيانات التجويد الملونة: مشروع quran-tajweed المفتوح (رخصة CC BY 4.0)، ومولّدة آلياً فتراجعها المعلمة.</p>
-    <p class="small">التفاسير: تُضاف من الملفات المعتمدة بعد التأكد من الأذونات.</p></details></section>
-  <button class="btn ghost block" data-act="reset" style="border-color:var(--bad);color:var(--bad)">${Remote.on ? 'اخرجي من الحساب على هذا الجهاز' : 'امسحي بيانات هذا الجهاز'}</button>
-  <div id="resetBox"></div>`);
+    <p class="small" style="margin:0">التفاسير: تُضاف من الملفات المعتمدة بعد التأكد من الأذونات.</p></details>`);
 }
 
 /* ---------- الأحداث ---------- */
@@ -1336,6 +1410,10 @@ const ACT = {
     if (rc.state === 'rec') { const b = $('[data-act="dark"].rbtn'); if (b) b.setAttribute('aria-pressed', !!S.settings.dark); return; }
     me() ? route() : renderOnboard();
   },
+  look: (el) => { const v = el.dataset.v; S.settings.dark = v === 'dark'; S.settings.hc = v === 'hc'; save(); applyLook(); route(); },
+  drawerOpen: () => openDrawer(),
+  drawerClose: () => closeDrawer(),
+  saveMe: async () => { if (normPhone($('#pphone').value.trim()) === null) { toast('رقم الجوال غير صحيح. اكتبيه هكذا: 05xxxxxxxx'); return; } await ACT.savePhone(); await ACT.saveName(); toast('حُفظت بياناتكِ'); },
   hc: () => { S.settings.hc = !S.settings.hc; save(); applyLook(); me() ? (location.hash === '#mushaf' ? renderMushaf() : route()) : renderOnboard(); },
   onbNext: () => {
     if (onb.step === 2) { const v = ($('#nm')?.value || '').trim(); onb.name = v; onb.phone = ($('#ph')?.value || '').trim(); if (!v) { onb.err = 'فضلاً اكتبي اسمكِ لتتعرّف عليكِ المعلمة.'; renderOnboard(); return; } if (normPhone(onb.phone) === null) { onb.err = 'رقم الجوال غير صحيح. اكتبيه هكذا: 05xxxxxxxx، أو اتركيه فارغاً.'; renderOnboard(); return; } }
@@ -1361,7 +1439,7 @@ const ACT = {
     const name = ($('#gname')?.value || '').trim();
     if (!name) { onb.err = 'اكتبي اسم الحلقة.'; renderOnboard(); return; }
     const kind = $('[data-act="gkind"].on')?.dataset.v || 'hifz_tajweed';
-    if (Remote.on) { try { const gid = await Remote.createGroup(name, kind, onb.name.trim()); hTab = 'invite'; finishOnboard(gid, 'teacher'); } catch { netErr(); } return; }
+    if (Remote.on) { try { const gid = await Remote.createGroup(name, kind, onb.name.trim()); finishOnboard(gid, 'teacher'); } catch { netErr(); } return; }
     const id = uid();
     S.groups[id] = { id, name, kind, code: newCode(), teacher: onb.name.trim(), wird: { s: 1, from: 1, to: 7 }, question: '', members: [] };
     finishOnboard(id, 'teacher');
@@ -1385,14 +1463,14 @@ const ACT = {
   createGroup2: async () => {
     const name = ($('#gname')?.value || '').trim(); if (!name) { toast('اكتبي اسم الحلقة'); return; }
     const id = uid(), kind = $('#sheet [data-act="gkind"].on')?.dataset.v || 'hifz_tajweed';
-    if (Remote.on) { try { await Remote.createGroup(name, kind, me().name); await Remote.pull(); closeSheet(); hTab = 'invite'; go('halaqa'); } catch { netErr(); } return; }
+    if (Remote.on) { try { await Remote.createGroup(name, kind, me().name); await Remote.pull(); closeSheet(); go('invite'); } catch { netErr(); } return; }
     S.groups[id] = { id, name, kind, code: newCode(), teacher: me().name, wird: { s: 1, from: 1, to: 7 }, question: '', members: [] };
-    S.profile.gid = id; S.profile.role = 'teacher'; save(); closeSheet(); hTab = 'invite'; go('halaqa');
+    S.profile.gid = id; S.profile.role = 'teacher'; save(); closeSheet(); go('invite');
   },
   startWird: () => { const w = wird(); S.page = ayahPage(w.s, w.from); S.settings.mode = 'first'; peek = new Set(); save(); go('mushaf'); },
   pg: (el) => turnPage(+el.dataset.d),
   mode: (el) => { S.settings.mode = el.dataset.v; peek = new Set(); save(); renderMushaf(); },
-  fs: (el) => { S.settings.size = Math.max(0, Math.min(3, S.settings.size + +el.dataset.d)); save(); applyLook(); renderMushaf(); },
+  fs: (el) => { S.settings.size = Math.max(0, Math.min(3, S.settings.size + +el.dataset.d)); save(); applyLook(); curRoute() === 'mushaf' ? renderMushaf() : route(); },
   taj: () => { S.settings.taj = !S.settings.taj; save(); renderMushaf(); },
   lines: () => { S.settings.lines = !S.settings.lines; save(); renderMushaf(); },
   ayah: (el) => {
@@ -1405,7 +1483,7 @@ const ACT = {
     sp.innerHTML = a === 0 ? ayahInner(s, 0, S.settings.mode, open) : `${ayahInner(s, a, S.settings.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button>`;
   },
   card: (el) => { const [s, a] = el.dataset.k.split(':').map(Number); openAyah(s, a); },
-  index: () => openIndex(),
+  index: () => { closeDrawer(); openIndex(); },
   idxTab: (el) => { idxTab = el.dataset.v; openIndex.draw(); },
   goSurah: (el) => { S.page = sura(+el.dataset.v).p[0]; peek = new Set(); closeSheet(); go('mushaf'); },
   goPage: (el) => { S.page = +el.dataset.v; peek = new Set(); closeSheet(); go('mushaf'); },
@@ -1460,7 +1538,7 @@ const ACT = {
     if (all.length && !d.members.length) { toast('اختاري مشاركة واحدة على الأقل'); return; }
     let c = { id: newId(), gid: g.id, title: d.title.trim(), period: d.period, start: Date.now(), end: compEnd(d.period), members: mem, crit: d.crit };
     if (Remote.on) { try { c = await Remote.createComp(c); } catch { netErr(); return; } }
-    S.comps = [c, ...(S.comps || [])]; save(); compDraft = null; closeSheet(); toast('بدأت المنافسة، بالتوفيق للجميع'); hTab = 'comp'; renderHalaqa();
+    S.comps = [c, ...(S.comps || [])]; save(); compDraft = null; closeSheet(); toast('بدأت المنافسة، بالتوفيق للجميع'); go('comps');
   },
   endComp: async (el) => {
     const c = (S.comps || []).find((x) => x.id === el.dataset.v); if (!c) return;
@@ -1516,13 +1594,15 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'sheet') closeSheet();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeSheet();
+  if (e.key === 'Escape') { closeSheet(); closeDrawer(); }
   if (location.hash === '#mushaf' && $('#sheet').hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) {
     if (e.key === 'ArrowLeft') turnPage(1); if (e.key === 'ArrowRight') turnPage(-1);
   }
 });
-$('#btnSettings').addEventListener('click', () => go('settings'));
-window.addEventListener('hashchange', route);
+$('#btnMenu').addEventListener('click', () => ($('#drawer').hidden ? openDrawer() : closeDrawer()));
+$('#drawerBg').addEventListener('click', closeDrawer);
+$('#drawer').addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute('href') === location.hash) closeDrawer(); else if (e.target.closest('[data-act]') && !e.target.closest('[data-act="drawerClose"],[data-act="tgLink"],[data-act="index"]')) setTimeout(renderDrawer, 0); }, true);
+window.addEventListener('hashchange', () => { closeDrawer(); route(); });
 
 /* ---------- التشغيل ---------- */
 applyLook();
