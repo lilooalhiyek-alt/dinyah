@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تجربة المتابعة الحية — دينيه</title>
+<meta name="theme-color" content="#0F5C50">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F6F2EA;--card:#FFFDF8;--ink:#18262B;--muted:#55666A;--line:#E2D7BF;--pri:#0F5C50;--on-pri:#F6F2EA;--gold:#8A6416;--warn:#B5541C;--blue:#2F6FB0;--soft:#EFE7D6;--ok:#1E7A46;--bad:#B3261E;--rec:#A8592B;--q:34px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{font-size:19px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;line-height:1.6}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+main{max-width:720px;margin:0 auto;padding:14px 14px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 2px 12px}
+h1{font-size:1.15rem;margin:0;font-weight:700}
+.tag{font-size:.72rem;background:var(--soft);color:var(--gold);border:1px solid var(--line);padding:2px 10px;border-radius:99px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:600;margin-bottom:6px}
+select{width:100%;min-height:56px;border:1.5px solid var(--line);border-radius:14px;background:#fff;padding:8px 14px;font-size:1.05rem}
+.row{display:flex;gap:10px;align-items:center}
+.sz{display:flex;gap:8px;margin-top:12px;align-items:center}
+.sz span{flex:1;color:var(--muted);font-size:.9rem}
+.sz button{width:56px;height:56px;border-radius:14px;border:1.5px solid var(--line);background:#fff;font-size:1.3rem;font-weight:700}
+.bar{height:10px;background:var(--soft);border-radius:99px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--pri);transition:width .2s}
+.status{color:var(--muted);font-size:.95rem;margin:0}
+.status.err{color:var(--bad);font-weight:600}
+
+#page{min-height:38vh;font-family:"Amiri Quran",serif;font-size:var(--q);line-height:2.35;text-align:center;padding:18px 12px;word-spacing:.12em}
+#page .w{border-radius:8px;padding:0 2px;transition:background .4s}
+#page .w.new{background:#E7F1EA}
+#page .w.fixed{color:var(--warn);text-decoration:underline wavy var(--warn) 2px;text-underline-offset:.5em}
+#page .w.omit,#page .w.sub{color:var(--bad);background:#FBE9E7}
+#page .w.hint{color:var(--blue);background:#E6EFF8}
+#page .end{color:var(--gold);font-size:.8em;margin:0 .15em}
+#cur{display:inline-block;min-width:1.6em;height:1.15em;vertical-align:middle;border-bottom:4px solid var(--pri);margin:0 .15em;border-radius:2px;animation:blink 1.1s infinite}
+#cur.wrong{border-color:var(--bad);animation:shake .35s;position:relative}
+#cur.wrong::after{content:"✗";font-family:system-ui;color:var(--bad);font-size:.8em;position:absolute;inset:-.5em 0 0 0;text-align:center}
+#cur.hes{border-color:var(--gold)}
+@keyframes blink{50%{opacity:.25}}
+@keyframes shake{25%{transform:translateX(5px)}75%{transform:translateX(-5px)}}
+.placeholder{color:var(--muted);font-family:"IBM Plex Sans Arabic",sans-serif;font-size:1rem;line-height:1.8}
+#live{text-align:center;color:var(--muted);font-size:.95rem;min-height:1.7em;margin:0 0 8px}
+#live.bad{color:var(--bad);font-weight:600}
+#live.gold{color:var(--gold);font-weight:600}
+
+.ctl{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 22%);padding:18px 0 10px;display:flex;gap:12px;align-items:center;justify-content:center}
+#mic{width:96px;height:96px;border-radius:50%;border:0;background:var(--pri);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 10px #0f5c5014;flex:none}
+#mic.on{background:var(--rec);box-shadow:0 0 0 calc(8px + var(--lvl,0)*26px) #a8592b22}
+#mic:disabled{opacity:.45}
+#mic svg{width:40px;height:40px}
+#hint{min-height:64px;padding:0 22px;border-radius:18px;border:2px solid var(--blue);background:#fff;color:var(--blue);font-weight:700;font-size:1.05rem}
+#hint:disabled{opacity:.35}
+#hint.pulse{background:var(--blue);color:#fff;animation:blink 1s 3}
+.timer{font-weight:700;font-variant-numeric:tabular-nums;min-width:3.2em;text-align:center;font-size:1.1rem}
+
+.score{display:flex;align-items:baseline;gap:10px;justify-content:center;margin:4px 0 12px}
+.score b{font-size:2.6rem;color:var(--pri);line-height:1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chip{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff}
+.chip b{display:block;font-size:1.4rem;line-height:1.2}
+.chip span{font-size:.85rem;color:var(--muted)}
+.chip.z b{color:var(--ok)}
+.chip.nz b{color:var(--bad)}
+h2{font-size:1.05rem;margin:14px 0 6px}
+ul.notes{margin:0;padding:0;list-style:none}
+ul.notes li{padding:9px 0;border-top:1px dashed var(--line);font-size:.98rem}
+ul.notes q{font-family:"Amiri Quran",serif;font-size:1.25rem;quotes:"«" "»"}
+.k{display:inline-block;font-size:.75rem;font-weight:700;border-radius:99px;padding:1px 9px;margin-inline-end:6px;color:#fff}
+.k.omit,.k.sub{background:var(--bad)}.k.fixed{background:var(--warn)}.k.hint{background:var(--blue)}.k.hes{background:var(--gold)}
+.again{width:100%;min-height:60px;border-radius:16px;border:0;background:var(--pri);color:#fff;font-weight:700;font-size:1.1rem;margin-top:14px}
+.diag{font-size:.78rem;color:var(--muted);direction:ltr;text-align:left;word-break:break-all;margin-top:10px}
+.small{font-size:.88rem;color:var(--muted);margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>المتابعة الحية للتسميع</h1><span class="tag">صفحة تجريبية</span></header>
+
+  <section class="card" id="setup">
+    <label for="surah">اختاري السورة</label>
+    <select id="surah"></select>
+    <div class="sz"><span>حجم خط الآيات</span><button id="szDown" aria-label="تصغير الخط">ع−</button><button id="szUp" aria-label="تكبير الخط">ع+</button></div>
+    <div class="bar" id="bar"><i></i></div>
+    <p class="status" id="status">جاري تجهيز المستمع… (تحميل مرة وحدة، حوالي 34 ميجا، الأفضل على واي فاي)</p>
+  </section>
+
+  <section class="card" id="stage">
+    <p id="live"></p>
+    <div id="page"><p class="placeholder">اضغطي زر المايك وابدئي التسميع من حفظك.<br>الآيات بتنكتب قدامك كلمة كلمة وأنتِ تقرين.</p></div>
+  </section>
+
+  <section class="card" id="report" hidden></section>
+
+  <div class="ctl" id="ctl">
+    <button id="hint" disabled>تلميح</button>
+    <button id="mic" disabled aria-label="ابدئي التسميع">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path id="micIcon" d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3"/></svg>
+    </button>
+    <span class="timer" id="timer">0:00</span>
+  </div>
+  <p class="diag" id="diag"></p>
+</main>
+
+<script type="module">
+const V = '1';
+const $ = (id) => document.getElementById(id);
+const els = { surah: $('surah'), status: $('status'), bar: $('bar').firstElementChild, page: $('page'), live: $('live'), mic: $('mic'), hint: $('hint'), timer: $('timer'), report: $('report'), diag: $('diag'), setup: $('setup') };
+const AR = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+const MIC = 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3', STOP = 'M8 8h8v8H8z';
+const SHORT = [1, ...Array.from({ length: 37 }, (_, i) => 114 - i)];
+
+let Q = null, worker = null, ready = false, running = false, words = [], shown = [], lastState = null;
+let ctx = null, stream = null, node = null, src = null, t0 = 0, tickTimer = null, wake = null, loadMs = 0, tickMs = [], lastWrong = 0, firstAyah = 1;
+
+function fail(msg) { els.status.textContent = msg; els.status.className = 'status err'; }
+function size(d) { const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--q')); const n = Math.max(24, Math.min(64, cur + d)); document.documentElement.style.setProperty('--q', n + 'px'); try { localStorage.setItem('dn-live-q', n); } catch {} }
+$('szUp').onclick = () => size(4); $('szDown').onclick = () => size(-4);
+try { const s = +localStorage.getItem('dn-live-q'); if (s) document.documentElement.style.setProperty('--q', s + 'px'); } catch {}
+
+async function init() {
+  try {
+    Q = await (await fetch('../data/quran.json')).json();
+  } catch { return fail('ما قدرنا نحمل نص المصحف. تأكدي من النت وحدّثي الصفحة.'); }
+  for (const n of SHORT) { const s = Q.surahs[n - 1]; const o = document.createElement('option'); o.value = n; o.textContent = `${s.name} (${AR(s.a.length)} آيات)`; els.surah.append(o); }
+  els.surah.value = '112';
+  if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext && !window.webkitAudioContext) return fail('المتصفح هنا ما يسمح باستخدام المايك. افتحي الرابط من Safari أو Chrome مباشرة.');
+  try { worker = new Worker('follow-worker.js?v=' + V, { type: 'module' }); }
+  catch { return fail('متصفحك قديم وما يدعم تشغيل المستمع. حدّثي النظام وجربي مرة ثانية.'); }
+  worker.onerror = (e) => fail('صار خطأ في تشغيل المستمع: ' + (e.message || 'غير معروف'));
+  worker.onmessage = onMsg;
+  worker.postMessage({ type: 'load' });
+}
+
+function onMsg(ev) {
+  const m = ev.data;
+  if (m.type === 'progress') els.bar.style.width = Math.round(m.p * 100) + '%';
+  else if (m.type === 'ready') { ready = true; loadMs = m.ms; els.bar.parentElement.hidden = true; els.status.textContent = 'المستمع جاهز. كل شي يشتغل على جوالك، وصوتك ما يطلع منه.'; els.mic.disabled = false; diag(); }
+  else if (m.type === 'error') { fail('خطأ: ' + m.msg); if (running) stop(); }
+  else if (m.type === 'words') { words = m.words; shown = words.map(() => null); render(null); }
+  else if (m.type === 'state') { lastState = m; if (m.ms) { tickMs.push(m.ms); if (tickMs.length > 200) tickMs.shift(); } render(m); if (m.final) finish(m); else if (m.done && running) stop(); }
+}
+
+function render(st) {
+  const marks = st ? st.marks : [];
+  let html = '', ptr = st ? st.ptr : 0, fresh = -1;
+  for (let i = 0; i < words.length; i++) {
+    const cur = marks[i] ? marks[i][0] : null;
+    if (cur && cur !== shown[i]) { if (!shown[i]) fresh = i; shown[i] = cur; }
+    if (i === ptr && running && !(st && st.done)) {
+      const m = marks[i] || [null, [], false, false];
+      html += `<span id="cur" class="${m[1].length ? 'wrong' : m[2] ? 'hes' : ''}"></span> `;
+    }
+    if (!shown[i] || i >= ptr && !cur) { if (i > ptr) break; continue; }
+    html += `<span class="w ${shown[i]}${i === fresh ? ' new' : ''}">${words[i].disp}</span> `;
+    if (words[i].last) html += `<span class="end">﴿${AR(words[i].ayah)}﴾</span> `;
+  }
+  if (!html) html = '<span id="cur"></span>';
+  els.page.innerHTML = html;
+  const c = $('cur'); if (c) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (!st || !running) return;
+  const m = marks[ptr];
+  const wrongs = marks.reduce((a, x) => a + x[1].length, 0);
+  if (m && m[1].length) { els.live.textContent = 'مو هذي الكلمة. عيديها، أو اضغطي تلميح.'; els.live.className = 'bad'; if (wrongs > lastWrong && navigator.vibrate) navigator.vibrate(60); }
+  else if (m && m[2]) { els.live.textContent = 'خذي وقتك… وإذا تبين مساعدة اضغطي تلميح.'; els.live.className = 'gold'; els.hint.classList.add('pulse'); }
+  else { els.live.textContent = ptr ? 'أسمعك… كملي' : 'أسمعك… ابدئي'; els.live.className = ''; els.hint.classList.remove('pulse'); }
+  lastWrong = wrongs;
+  els.mic.style.setProperty('--lvl', Math.min(1, (st.level || 0) * 8));
+}
+
+async function start() {
+  els.report.hidden = true; els.status.className = 'status';
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
+  catch { return fail('ما قدرنا نفتح المايك. اسمحي للموقع يستخدم المايك من إعدادات المتصفح ثم جربي.'); }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC(); await ctx.resume();
+  src = ctx.createMediaStreamSource(stream);
+  const send = (pcm) => { if (running) worker.postMessage({ type: 'audio', pcm }, [pcm.buffer]); };
+  try {
+    await ctx.audioWorklet.addModule('pcm-worklet.js?v=' + V);
+    node = new AudioWorkletNode(ctx, 'pcm-tap', { numberOfInputs: 1, numberOfOutputs: 0 });
+    node.port.onmessage = (e) => send(e.data);
+    src.connect(node);
+  } catch {
+    node = ctx.createScriptProcessor(4096, 1, 1);
+    node.onaudioprocess = (e) => send(new Float32Array(e.inputBuffer.getChannelData(0)));
+    const mute = ctx.createGain(); mute.gain.value = 0; src.connect(node); node.connect(mute); mute.connect(ctx.destination);
+  }
+  const sn = +els.surah.value; firstAyah = 1; lastWrong = 0; tickMs = [];
+  running = true;
+  worker.postMessage({ type: 'start', ayahs: Q.surahs[sn - 1].a, firstAyah, sampleRate: ctx.sampleRate });
+  els.mic.classList.add('on'); $('micIcon').setAttribute('d', STOP); els.mic.setAttribute('aria-label', 'إنهاء التسميع');
+  els.hint.disabled = false; els.surah.disabled = true; els.setup.hidden = true;
+  els.live.textContent = 'أسمعك… ابدئي'; els.live.className = '';
+  t0 = Date.now(); tickTimer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); els.timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 500);
+  try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+}
+
+function stop() {
+  if (!running) return;
+  running = false;
+  worker.postMessage({ type: 'stop' });
+  clearInterval(tickTimer);
+  try { node.disconnect(); src.disconnect(); } catch {}
+  stream?.getTracks().forEach((t) => t.stop());
+  ctx?.close(); ctx = null;
+  try { wake?.release(); } catch {}
+  els.mic.classList.remove('on'); $('micIcon').setAttribute('d', MIC); els.mic.setAttribute('aria-label', 'ابدئي التسميع');
+  els.hint.disabled = true; els.hint.classList.remove('pulse'); els.surah.disabled = false; els.live.textContent = '';
+  els.mic.disabled = true;
+}
+
+const KIND = { omit: 'نسيان', sub: 'إبدال', fixed: 'خطأ ثم تصحيح', hint: 'تلميح', hes: 'تردد' };
+function finish(m) {
+  const r = m.report; els.mic.disabled = false; els.setup.hidden = false;
+  if (!r) return;
+  const chip = (n, label) => `<div class="chip ${n ? 'nz' : 'z'}"><b>${AR(n)}</b><span>${label}</span></div>`;
+  const notes = r.notes.map((n) => {
+    const said = n.said && n.said.length ? ` — انسمع: <q>${n.said.join(' ')}</q>` : '';
+    return `<li><span class="k ${n.kind}">${KIND[n.kind]}</span>الآية ${AR(n.ayah)}: <q>${n.word}</q>${said}</li>`;
+  }).join('');
+  const left = r.words - r.reached;
+  els.report.innerHTML = `
+    <div class="score"><b>${AR(r.score)}٪</b><span>${left ? `وصلتِ ${AR(r.reached)} من ${AR(r.words)} كلمة` : 'أتممتِ السورة'}</span></div>
+    <div class="grid">
+      ${chip(r.omit, 'نسيان أو تجاوز كلمة')}
+      ${chip(r.sub + r.fixed, 'إبدال كلمة بكلمة')}
+      ${chip(r.hes + r.rep, 'تردد وتوقف')}
+      ${chip(r.hint, 'تلميحات')}
+    </div>
+    <h2>الملاحظات</h2>
+    ${notes ? `<ul class="notes">${notes}</ul>` : '<p class="small">ما شاء الله، ما انسجلت أي ملاحظة.</p>'}
+    <p class="small">التقييم الآلي يكشف الكلمات الناقصة والمبدّلة والتردد، وما يكشف التشكيل ولا التجويد. والمتشابهات لسه ما تنكشف آلياً.</p>
+    <button class="again" id="again">تسميع جديد</button>`;
+  els.report.hidden = false; els.report.scrollIntoView({ behavior: 'smooth' });
+  $('again').onclick = () => { els.report.hidden = true; words = []; shown = []; els.page.innerHTML = '<p class="placeholder">اضغطي زر المايك وابدئي التسميع من حفظك.</p>'; els.timer.textContent = '0:00'; window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  diag();
+}
+function diag() {
+  const s = tickMs.slice().sort((a, b) => a - b);
+  els.diag.textContent = `v${V} · load ${loadMs}ms · tick ${s.length ? 'med ' + s[s.length >> 1] + 'ms max ' + s[s.length - 1] + 'ms' : '-'} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`;
+}
+
+els.mic.onclick = () => { if (!ready) return; running ? stop() : start(); };
+els.hint.onclick = () => { if (running) worker.postMessage({ type: 'hint' }); els.hint.classList.remove('pulse'); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) stop(); });
+init();
+</script>
+</body>
+</html>

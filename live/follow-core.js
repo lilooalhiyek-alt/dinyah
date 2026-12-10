@@ -1,0 +1,462 @@
+// محرك المتابعة الحية للتسميع: تجهيز الصوت، قراءة مخرجات النموذج، ومطابقة الكلمات مع الآيات.
+// ملف منطق صرف بدون واجهة، يشتغل في المتصفح (Worker) وفي Node للاختبار.
+
+export const SR = 16000;
+export const FRAME_SEC = 0.04; // النموذج يطلع إطار كل 40 مللي ثانية
+export const LETTERS = 'ءابتثجحخدذرزسشصضطظعغفقكلمنهوي';
+export const BLANK = 0;
+export const SEP = 30;
+
+// ---------- تطبيع النص (نفس تطبيع النموذج: حروف بدون تشكيل) ----------
+const FOLD = { 'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ٲ': 'ا', 'ٳ': 'ا', 'ى': 'ي', 'ئ': 'ي', 'ے': 'ي', 'ی': 'ي', 'ؤ': 'و', 'ة': 'ه', 'ک': 'ك' };
+export function normWord(w) {
+  let out = '';
+  for (const ch of w) {
+    const c = FOLD[ch] || ch;
+    if (LETTERS.includes(c)) out += c;
+  }
+  return out;
+}
+
+// يحول آيات (نص عثماني) إلى قائمة كلمات: {disp, norm, ayah, last}
+export function buildWords(ayahs, firstAyahNo = 1) {
+  const words = [];
+  ayahs.forEach((text, k) => {
+    const start = words.length;
+    for (const tok of text.replace(/ /g, ' ').split(/\s+/).filter(Boolean)) {
+      const n = normWord(tok);
+      if ((!n || n === 'ا' || n === 'ي') && words.length > start) {
+        // علامة وقف أو ألف تنوين منفصلة: تلحق الكلمة اللي قبلها
+        const p = words[words.length - 1];
+        p.disp += ' ' + tok; p.norm += n;
+      } else if (n) words.push({ disp: tok, norm: n, ayah: firstAyahNo + k, last: false });
+    }
+    if (words.length > start) words[words.length - 1].last = true;
+  });
+  return words;
+}
+
+// ---------- خصائص الصوت: 80 mel fbank بنفس وصفة Kaldi اللي تدرب عليها النموذج ----------
+const NFFT = 512, WIN = 400, SHIFT = 160, NBINS = 80;
+let _win = null, _banks = null, _cos = null, _sin = null, _rev = null;
+function initFbank() {
+  _win = new Float32Array(WIN);
+  for (let i = 0; i < WIN; i++) _win[i] = Math.pow(0.5 - 0.5 * Math.cos(2 * Math.PI * i / (WIN - 1)), 0.85);
+  const mel = (f) => 1127 * Math.log(1 + f / 700);
+  const lo = mel(20), hi = mel(SR / 2 - 400), d = (hi - lo) / (NBINS + 1), width = SR / NFFT;
+  _banks = [];
+  for (let b = 0; b < NBINS; b++) {
+    const L = lo + b * d, C = lo + (b + 1) * d, R = lo + (b + 2) * d;
+    let first = -1; const ws = [];
+    for (let i = 0; i < NFFT / 2; i++) {
+      const m = mel(width * i);
+      if (m > L && m < R) { if (first < 0) first = i; ws.push(m <= C ? (m - L) / (C - L) : (R - m) / (R - C)); }
+    }
+    _banks.push({ first: Math.max(first, 0), w: Float32Array.from(ws) });
+  }
+  _cos = new Float64Array(NFFT / 2); _sin = new Float64Array(NFFT / 2);
+  for (let i = 0; i < NFFT / 2; i++) { _cos[i] = Math.cos(-2 * Math.PI * i / NFFT); _sin[i] = Math.sin(-2 * Math.PI * i / NFFT); }
+  _rev = new Uint16Array(NFFT);
+  for (let i = 0; i < NFFT; i++) { let r = 0; for (let b = 0; b < 9; b++) r |= ((i >> b) & 1) << (8 - b); _rev[i] = r; }
+}
+function fft(re, im) {
+  for (let i = 0; i < NFFT; i++) { const j = _rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let size = 2; size <= NFFT; size <<= 1) {
+    const half = size >> 1, step = NFFT / size;
+    for (let s = 0; s < NFFT; s += size) {
+      for (let k = 0; k < half; k++) {
+        const c = _cos[k * step], sn = _sin[k * step], a = s + k, b = a + half;
+        const tr = re[b] * c - im[b] * sn, ti = re[b] * sn + im[b] * c;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+      }
+    }
+  }
+}
+export function numFrames(n) { return Math.floor((n + SHIFT / 2) / SHIFT); }
+export function fbank(wave) {
+  if (!_win) initFbank();
+  const n = wave.length, T = numFrames(n), out = new Float32Array(T * NBINS);
+  const fr = new Float64Array(WIN), re = new Float64Array(NFFT), im = new Float64Array(NFFT);
+  const EPS = 1.1920929e-7;
+  for (let t = 0; t < T; t++) {
+    const s0 = t * SHIFT + SHIFT / 2 - WIN / 2;
+    let mean = 0;
+    for (let i = 0; i < WIN; i++) {
+      let idx = s0 + i;
+      if (idx < 0) idx = -idx - 1;
+      if (idx >= n) idx = 2 * n - 1 - idx;
+      if (idx < 0) idx = 0; else if (idx >= n) idx = n - 1;
+      fr[i] = wave[idx]; mean += fr[i];
+    }
+    mean /= WIN;
+    re.fill(0); im.fill(0);
+    let prev = fr[0] - mean;
+    re[0] = prev * (1 - 0.97) * _win[0];
+    for (let i = 1; i < WIN; i++) { const cur = fr[i] - mean; re[i] = (cur - 0.97 * prev) * _win[i]; prev = cur; }
+    fft(re, im);
+    for (let b = 0; b < NBINS; b++) {
+      const { first, w } = _banks[b]; let e = 0;
+      for (let i = 0; i < w.length; i++) { const k = first + i; e += (re[k] * re[k] + im[k] * im[k]) * w[i]; }
+      out[t * NBINS + b] = Math.log(Math.max(e, EPS));
+    }
+  }
+  return { data: out, frames: T };
+}
+
+// ---------- قراءة مخرجات النموذج (CTC) إلى كلمات مع أوقاتها ----------
+// lp: Float32Array [T*V]. يرجع كلمات: {w, f0, f1} (f1 حصري).
+export function greedyWords(lp, T, V) {
+  const words = []; let cur = null, prev = -1;
+  for (let t = 0; t < T; t++) {
+    let best = 0, bv = -Infinity; const o = t * V;
+    for (let v = 0; v < V; v++) if (lp[o + v] > bv) { bv = lp[o + v]; best = v; }
+    if (best !== prev) {
+      if (best === SEP) { if (cur) { words.push(cur); cur = null; } }
+      else if (best !== BLANK) {
+        if (!cur) cur = { w: '', f0: t, f1: t + 1 };
+        cur.w += LETTERS[best - 1]; cur.f1 = t + 1;
+      }
+    } else if (best !== BLANK && best !== SEP && cur) cur.f1 = t + 1;
+    prev = best;
+  }
+  if (cur) words.push(cur);
+  return words;
+}
+
+// فرق اللوغاريتم لكل إطار بين أفضل مسار حر ومسار مفروض لكلمة معينة على مقطع [f0,f1).
+// كل ما صغر الرقم، كل ما كان الصوت متوافق مع الكلمة المتوقعة.
+export function forcedGap(lp, T, V, f0, f1, word) {
+  f0 = Math.max(0, f0); f1 = Math.min(T, f1);
+  const n = f1 - f0; if (n <= 0 || !word) return Infinity;
+  const ids = []; for (const c of word) ids.push(LETTERS.indexOf(c) + 1);
+  const S = ids.length * 2 + 1; // blank, l1, blank, l2 ... blank ؛ والفاصل ▁ يعامل كفراغ
+  if (ids.length > n) return Infinity;
+  let a = new Float64Array(S).fill(-Infinity), b = new Float64Array(S);
+  let free = 0;
+  const gap = (o) => Math.max(lp[o + BLANK], lp[o + SEP]);
+  for (let t = 0; t < n; t++) {
+    const o = (f0 + t) * V;
+    let mx = -Infinity; for (let v = 0; v < V; v++) if (lp[o + v] > mx) mx = lp[o + v];
+    free += mx;
+    if (t === 0) { a[0] = gap(o); a[1] = lp[o + ids[0]]; continue; }
+    for (let s = 0; s < S; s++) {
+      let m = a[s];
+      if (s > 0 && a[s - 1] > m) m = a[s - 1];
+      if (s > 1 && (s & 1) && ids[s >> 1] !== ids[(s >> 1) - 1] && a[s - 2] > m) m = a[s - 2];
+      b[s] = m === -Infinity ? -Infinity : m + ((s & 1) ? lp[o + ids[s >> 1]] : gap(o));
+    }
+    const tmp = a; a = b; b = tmp;
+  }
+  const forced = Math.max(a[S - 1], a[S - 2]);
+  return (free - forced) / n;
+}
+
+// ---------- تشابه الكلمات ----------
+export function lev(a, b) {
+  if (a === b) return 0;
+  let prev = new Array(b.length + 1); for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + (a[i - 1] !== b[j - 1] ? 1 : 0));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+const skel = (w) => w.replace(/[اء]/g, '') || w;
+const allowed = (len) => (len <= 2 ? 0 : len <= 4 ? 1 : len <= 7 ? 2 : 3);
+// هل الكلمة المسموعة h تطابق المتوقعة e (مع تسامح بسيط لأخطاء السمع الآلي)
+export function wordMatch(h, e) {
+  if (h === e) return true;
+  const hs = skel(h), es = skel(e);
+  if (hs === es) return true;
+  return Math.min(lev(h, e), lev(hs, es) + 0) <= allowed(Math.max(e.length, 1)) && Math.abs(h.length - e.length) <= allowed(e.length);
+}
+export function strictMatch(h, e) { // مطابقة أقوى، للقفز للأمام أو الرجوع
+  if (h === e || skel(h) === skel(e)) return true;
+  return e.length >= 5 && lev(h, e) <= 1;
+}
+
+const PRE = new Set(['اعوذ', 'بالله', 'من', 'الشيطن', 'الشيطان', 'الرجيم', 'بسم', 'الله', 'الرحمن', 'الرحيم']);
+
+// ---------- المتتبع ----------
+// الحالات لكل كلمة: null (ما وصلت) | ok | fixed (صححتها بعد خطأ) | sub (أبدلتها) | omit (نسيتها) | hint (تلميح)
+// المتتبع "يعاد تشغيله" على كل قراءة جديدة للنفَس الحالي من لقطة محفوظة عند بداية النفَس،
+// فما يتأثر بتغيّر القراءة الجزئية بين لحظة ولحظة.
+export class Tracker {
+  constructor(words, opts = {}) {
+    this.words = words;
+    this.N = words.length;
+    this.o = Object.assign({ gapOk: 1.2, hesitate: 3.5, hesitateAyah: 6, stableSec: 0.45, confirmSec: 0.6, lookahead: 4, lookback: 8 }, opts);
+    this.marks = words.map(() => ({ st: null, said: [], hes: false, rep: false, t: null }));
+    this.ptr = 0; this.replay = -1; this.lastProgress = null; this.started = false; this.done = false;
+    this.carry = []; // كلمات مسموعة قبل الوقفة ولسه ما انحسمت
+  }
+  clone() {
+    const t = Object.create(Tracker.prototype);
+    Object.assign(t, this);
+    t.marks = this.marks.map((m) => ({ st: m.st, said: m.said.slice(), hes: m.hes, rep: m.rep, t: m.t }));
+    t.carry = this.carry.slice();
+    return t;
+  }
+  E(i) { return i >= 0 && i < this.N ? this.words[i].norm : null; }
+  _set(i, st, t) { const m = this.marks[i]; m.st = st; m.t = t; }
+  _gapCheck(t) { // تردد: سكوت طويل قبل الكلمة الحالية
+    if (!this.started || this.done || this.lastProgress == null) return;
+    const lim = this.ptr > 0 && this.words[this.ptr - 1].last ? this.o.hesitateAyah : this.o.hesitate;
+    if (t - this.lastProgress > lim) this.marks[this.ptr].hes = true;
+  }
+  _ok(h) {
+    const i = this.ptr, m = this.marks[i];
+    this._gapCheck(h.t0);
+    this._set(i, m.said.length ? 'fixed' : 'ok', h.t1);
+    this.ptr++; this.replay = -1; this.lastProgress = h.t1; this.started = true;
+    if (this.ptr >= this.N) this.done = true;
+  }
+  hint(t) {
+    if (this.done) return;
+    this._set(this.ptr, 'hint', t);
+    this.ptr++; this.replay = -1; this.lastProgress = t; this.started = true;
+    if (this.ptr >= this.N) this.done = true;
+  }
+
+  // list: [{w, t0, t1, f0, f1, stable, old}] مرتبة بالوقت. hints: أوقات التلميحات. ctx: {lp,T,V, now, flush}
+  // يرجع عدد الكلمات اللي انحسمت من القائمة.
+  process(list, hints, ctx) {
+    const o = this.o; let hi = 0, k = 0;
+    hints = hints || [];
+    for (; k < list.length && !this.done; k++) {
+      const h = list[k], next = list[k + 1];
+      while (hi < hints.length && hints[hi] <= h.t1 - 0.2) this.hint(hints[hi++]);
+      if (this.done) break;
+      const e = this.E(this.ptr), e2 = this.E(this.ptr + 1);
+      const stable = h.old || h.stable || ctx.flush;
+
+      // 1) الكلمة المتوقعة (تنقبل فوراً)
+      if (wordMatch(h.w, e)) { this._ok(h); continue; }
+      // كلمتين مسموعة = كلمة واحدة متوقعة، أو العكس
+      if (next && e.length >= 4 && wordMatch(h.w + next.w, e) && !wordMatch(next.w, e2 || '')) { this._ok({ ...h, t1: next.t1 }); k++; continue; }
+      if (e2 && stable && e.length + e2.length >= 5 && lev(h.w, e + e2) <= 1) { this._ok(h); if (!this.done) this._ok(h); continue; }
+      if (!stable) break; // الكلمة لسه تتغير، ننتظر
+
+      // 2) تكملة إعادة (رجعت كم كلمة ورا وتعيد)
+      if (this.replay >= 0 && this.replay < this.ptr && wordMatch(h.w, this.E(this.replay))) { this.replay++; this.lastProgress = h.t1; continue; }
+
+      // 3) قبل ما نحكم بخطأ: هل الصوت نفسه متوافق مع الكلمة المتوقعة؟
+      if (ctx.lp && !h.old) {
+        const g = forcedGap(ctx.lp, ctx.T, ctx.V, h.f0 - 1, h.f1 + 1, e);
+        if (g <= o.gapOk * (e.length <= 2 ? 0.6 : 1)) { this._ok(h); continue; }
+      }
+
+      // 4) استعاذة وبسملة قبل البداية
+      if (!this.started && PRE.has(h.w)) continue;
+
+      // 5) قفزت كلمة أو أكثر؟ (لازم كلمتين ورا بعض يتطابقون)
+      let jumped = false;
+      for (let j = this.ptr + 1; j <= Math.min(this.N - 1, this.ptr + o.lookahead); j++) {
+        if (!strictMatch(h.w, this.E(j))) continue;
+        const lastWord = j === this.N - 1;
+        if (!lastWord && !next) { jumped = 'wait'; break; }
+        if (lastWord ? (ctx.flush || ctx.now - h.t1 > 1.5) : wordMatch(next.w, this.E(j + 1))) {
+          this._gapCheck(h.t0);
+          for (let s = this.ptr; s < j; s++) this._set(s, this.marks[s].said.length ? 'sub' : 'omit', h.t0);
+          this.ptr = j; this._ok(h); jumped = true; break;
+        }
+      }
+      if (jumped === 'wait') { if (ctx.now - h.t1 < 4) break; jumped = false; }
+      if (jumped) continue;
+
+      // 6) رجعت ورا تعيد؟
+      let back = -1;
+      for (let j = this.ptr - 1; j >= Math.max(0, this.ptr - o.lookback); j--) {
+        if (strictMatch(h.w, this.E(j))) { back = j; break; }
+      }
+      if (back >= 0) {
+        this.replay = back + 1; this.lastProgress = h.t1;
+        if (this.marks[back].st !== 'hint' && this.ptr - back > 1) this.marks[this.ptr].rep = true;
+        continue;
+      }
+
+      // 7) كلمة غلط
+      if (h.w.length >= 2) {
+        const m = this.marks[this.ptr];
+        this._gapCheck(h.t0);
+        if (m.said[m.said.length - 1] !== h.w && m.said.length < 4) m.said.push(h.w);
+        this.started = true; this.lastProgress = h.t1;
+      }
+    }
+    while (hi < hints.length && !this.done) this.hint(hints[hi++]);
+    if (k >= list.length) this._gapCheck(ctx.now);
+    return k;
+  }
+
+  report() {
+    const r = { words: this.N, reached: this.ptr, ok: 0, omit: 0, sub: 0, fixed: 0, hint: 0, hes: 0, rep: 0, notes: [] };
+    this.marks.forEach((m, i) => {
+      const w = this.words[i];
+      if (m.st) r[m.st]++;
+      if (m.hes) r.hes++;
+      if (m.rep) r.rep++;
+      const where = { i, ayah: w.ayah, word: w.disp };
+      if (m.st === 'omit') r.notes.push({ ...where, kind: 'omit' });
+      else if (m.st === 'sub') r.notes.push({ ...where, kind: 'sub', said: m.said.slice() });
+      else if (m.st === 'fixed') r.notes.push({ ...where, kind: 'fixed', said: m.said.slice() });
+      else if (m.st === 'hint') r.notes.push({ ...where, kind: 'hint', said: m.said.slice() });
+      if (m.hes && m.st !== 'hint') r.notes.push({ ...where, kind: 'hes' });
+    });
+    const lost = r.omit + r.sub + r.hint + 0.5 * r.fixed + 0.25 * r.hes + (this.N - this.ptr);
+    r.score = Math.max(0, Math.round(100 * (1 - lost / Math.max(1, this.N))));
+    return r;
+  }
+}
+
+// ---------- إعادة ترميز الصوت إلى 16 كيلو ----------
+export class Resampler {
+  constructor(inRate) { this.ratio = inRate / SR; this.pos = 0; this.tail = new Float32Array(0); this.inRate = inRate; }
+  push(chunk) {
+    if (this.inRate === SR) return chunk;
+    const buf = new Float32Array(this.tail.length + chunk.length); buf.set(this.tail); buf.set(chunk, this.tail.length);
+    const r = this.ratio, half = Math.max(1, Math.floor(r / 2));
+    const out = [];
+    let p = this.pos;
+    while (p + r + half < buf.length) {
+      const c = Math.floor(p); let s = 0, n = 0;
+      for (let i = Math.max(0, c - half); i <= c + half && i < buf.length; i++) { s += buf[i]; n++; }
+      out.push(s / n); p += r;
+    }
+    const keep = Math.max(0, Math.floor(p) - half);
+    this.tail = buf.slice(keep); this.pos = p - keep;
+    return Float32Array.from(out);
+  }
+}
+
+// ---------- الجلسة: تجمع الصوت وتشغل النموذج على "النفَس" الحالي ----------
+// النموذج متدرب على مقاطع تبدأ بسكوت وفيها جملة كاملة، فنقطع الصوت عند الوقفات (السكتات)
+// ونعيد قراءة النفَس الحالي كل ما زاد الصوت.
+const VF = 320; // إطار كشف الصوت: 20 مللي ثانية
+export class FollowSession {
+  // infer(feats Float32Array, frames) => Promise<{lp, T, V}>
+  constructor(words, infer, opts = {}) {
+    this.base0 = new Tracker(words, opts.tracker); // اللقطة عند بداية النفَس
+    this.tr = this.base0.clone();                  // الحالة المعروضة
+    this.infer = infer;
+    this.maxSec = opts.maxSec || 16; this.pauseSec = opts.pauseSec || 0.45;
+    this.buf = new Float32Array(SR * 40); this.len = 0; this.base = 0; // base: رقم أول عينة في المخزن
+    this.anchor = 0; // عينة بداية النفَس الحالي (مطلقة)
+    this.vad = []; this.vAcc = 0; this.vN = 0; this.floor = 0.002; this.level = 0;
+    this.busy = false; this.lastRun = 0; this.ms = 0; this.hyps = []; this.hints = []; this.lastCtx = null;
+  }
+  get total() { return this.base + this.len; }
+  get now() { return this.total / SR; }
+  push(pcm) {
+    if (this.len + pcm.length > this.buf.length) {
+      const keep = Math.min(this.len, Math.max(SR * 2, this.total - this.anchor + SR));
+      this.buf.copyWithin(0, this.len - keep, this.len); this.base += this.len - keep; this.len = keep;
+    }
+    this.buf.set(pcm, this.len); this.len += pcm.length;
+    for (let i = 0; i < pcm.length; i++) {
+      this.vAcc += pcm[i] * pcm[i];
+      if (++this.vN === VF) {
+        const rms = Math.sqrt(this.vAcc / VF); this.vAcc = 0; this.vN = 0; this.level = rms;
+        // أرضية الضجيج: تنزل بسرعة وتطلع ببطء
+        this.floor = rms < this.floor ? this.floor * 0.9 + rms * 0.1 : this.floor * 1.002 + 1e-7;
+        this.peak = Math.max(rms, (this.peak || 0) * 0.9985);
+        this.vad.push(rms > Math.max(this.floor * 3.2, 0.004, this.peak * 0.16) ? 1 : 0);
+      }
+    }
+  }
+  hint() { this.hints.push(this.now); this._replay(); }
+  // آخر وقفة [بدايتها، نهايتها) بالعينات داخل المدى
+  _lastPause(from, to) {
+    const need = Math.round(this.pauseSec * SR / VF);
+    const end = Math.min(this.vad.length, Math.floor(to / VF)) - 1, lo = Math.max(0, Math.floor(from / VF));
+    let run = 0, runEnd = -1;
+    for (let i = end; i >= lo; i--) {
+      if (!this.vad[i]) { if (run === 0) runEnd = i + 1; run++; }
+      else { if (run >= need) return [(i + 1) * VF, runEnd * VF]; run = 0; }
+    }
+    if (run >= need) return [lo * VF, runEnd * VF];
+    return null;
+  }
+  _hasSpeech(from, to) {
+    let c = 0; for (let i = Math.floor(from / VF); i < Math.min(this.vad.length, Math.ceil(to / VF)); i++) c += this.vad[i];
+    return c >= 4;
+  }
+  _replay(flush) {
+    const t = this.base0.clone();
+    const ctx = Object.assign({}, this.lastCtx || { lp: null }, { now: this.now, flush: !!flush });
+    const list = t.carry.map((h) => ({ ...h, old: true })).concat(this.hyps);
+    const used = t.process(list, this.hints, ctx);
+    this.tr = t; this._used = used; this._list = list;
+    return t;
+  }
+  // يثبّت كل اللي قبل نقطة القطع وينقل بداية النفَس لها
+  _commit(newAnchor, onlyClean) {
+    const cut = newAnchor / SR;
+    const t = this.base0.clone();
+    const list = t.carry.map((h) => ({ ...h, old: true })).concat(this.hyps.filter((h) => h.t1 <= cut + 0.05));
+    const hints = this.hints.filter((x) => x <= cut);
+    const ctx = Object.assign({}, this.lastCtx || { lp: null }, { now: cut, flush: true });
+    const used = t.process(list, hints, ctx);
+    // الكلمات اللي ما انحسمت (تنتظر اللي بعدها) تنتقل مع اللقطة
+    t.carry = list.slice(used).map((h) => ({ w: h.w, t0: h.t0, t1: h.t1 }));
+    if (onlyClean) { // وقفة قصيرة: ما نثبّت عندها إلا إذا كل اللي قبلها كلمات صحيحة (يمكن تكون وسط كلمة)
+      const b = this.base0; let wrongs = 0, wrongs0 = 0;
+      for (let i = 0; i < t.N; i++) { wrongs += t.marks[i].said.length + (t.marks[i].st === 'omit' || t.marks[i].st === 'sub' ? 1 : 0) + (t.marks[i].rep ? 1 : 0); wrongs0 += b.marks[i].said.length + (b.marks[i].st === 'omit' || b.marks[i].st === 'sub' ? 1 : 0) + (b.marks[i].rep ? 1 : 0); }
+      if (wrongs !== wrongs0 || t.carry.length) return false;
+    }
+    this.base0 = t;
+    this.hints = this.hints.filter((x) => x > cut);
+    this.hyps = this.hyps.filter((h) => h.t1 > cut + 0.05);
+    this.seen = this.hyps; this.lastCtx = null;
+    this.anchor = newAnchor;
+    return true;
+  }
+  async tick(force) {
+    if (this.busy || this.base0.done) return null;
+    const total = this.total;
+    if (!force && total - this.lastRun < SR * 0.3) return null;
+    this.busy = true;
+    try {
+      const t0 = Date.now();
+      let sf = 0; for (let i = this.vad.length - 1; i >= 0 && !this.vad[i]; i--) sf++;
+      const silentFor = sf * VF / SR;
+      // آخر وقفة ما تقطع كلمة، وانقرا اللي قبلها بعد ما خلصت: نثبّت ونبدأ نفَس جديد منها
+      const covered = this.lastCtx ? this.lastCtx.winEnd * SR : this.anchor;
+      let to = total;
+      for (let tries = 0; tries < 6; tries++) {
+        const p = this._lastPause(this.anchor, to);
+        if (!p) break;
+        const target = p[1] - Math.floor(Math.min(0.3, (p[1] - p[0]) / SR * 0.6) * SR), mid = (p[0] + p[1]) / 2 / SR;
+        const splits = this.hyps.some((h) => h.t0 < target / SR - 0.02 && h.t1 > target / SR - 0.04);
+        const read = covered >= Math.min(p[1], p[0] + 0.6 * SR) || !this._hasSpeech(this.anchor, p[0]);
+        if (target > this.anchor && !splits && read && this._commit(target, p[1] - p[0] < SR)) break;
+        to = p[0];
+      }
+      if (total - this.anchor > this.maxSec * SR) {
+        const lw = this.hyps[this.hyps.length - 1];
+        this._commit(lw ? Math.floor((lw.t0 - 0.15) * SR) : total - 4 * SR);
+      }
+      const start = Math.max(0, this.anchor - this.base), n = this.len - start;
+      const winStart = (this.base + start) / SR, winEnd = total / SR;
+      this.lastRun = total;
+      if (n >= SR * 0.3 && this._hasSpeech(this.base + start, total)) {
+        const { data, frames } = fbank(this.buf.subarray(start, this.len));
+        const { lp, T, V } = await this.infer(data, frames);
+        const scale = (n / SR) / T, prev = this.seen || [], conf = this.base0.o.confirmSec, stab = this.base0.o.stableSec;
+        const hyps = greedyWords(lp, T, V).map((w) => ({ w: w.w, f0: w.f0, f1: w.f1, t0: winStart + w.f0 * scale, t1: winStart + w.f1 * scale }));
+        hyps.forEach((h, i) => {
+          const q = prev.find((x) => x.w === h.w && Math.abs(x.t0 - h.t0) < 0.25);
+          h.since = q ? q.since : winEnd;
+          // مستقرة = ثبتت على نفس القراءة فترة، وما هي آخر كلمة إلا إذا سكتت بعدها
+          h.stable = winEnd - h.since >= conf && (i < hyps.length - 1 || silentFor >= stab);
+        });
+        this.seen = hyps; this.hyps = hyps;
+        this.lastCtx = { lp, T, V, winStart, winEnd };
+      } else if (this.lastCtx == null) this.hyps = [];
+      else if (silentFor >= this.base0.o.stableSec) this.hyps.forEach((h) => { if (winEnd - h.since >= this.base0.o.confirmSec) h.stable = true; });
+      this._replay();
+      this.ms = Date.now() - t0;
+      return this.tr;
+    } finally { this.busy = false; }
+  }
+}
