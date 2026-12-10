@@ -190,6 +190,7 @@ async function hourly(force?: string) {
   out.reminders = await reminders(force === "reminders" ? null : h);
   if ((dow === 4 && h === 20) || force === "weekly") out.weekly = await weekly();
   if (h === 9 || force === "renewals") out.renewals = await renewals();
+  out.competitions = await competitions();
   return out;
 }
 
@@ -257,6 +258,39 @@ async function renewals() {
     const days = Math.round((Date.parse(r.due_date) - today.getTime()) / 86400_000);
     if (![30, 7, 1].includes(days)) continue;
     await send(owner.value, `🔔 تذكير سداد سنوي\n<b>${esc(r.name)}</b> يتجدّد بعد ${AR(days)} ${days === 1 ? "يوم" : "يوماً"} (${r.due_date})${r.amount ? `\nالمبلغ: ${esc(r.amount)}` : ""}${r.note ? `\n${esc(r.note)}` : ""}`);
+    n++;
+  }
+  return n;
+}
+
+// إعلان نتائج المنافسات التي انتهت ولم تُعلن
+const PERIOD: Record<string, string> = { day: "اليومية", week: "الأسبوعية", month: "الشهرية", year: "السنوية" };
+async function competitions() {
+  const now = new Date().toISOString();
+  const list = await db(`dn_competitions?ends_at=lte.${now}&announced_at=is.null&select=id,title,period,criteria,group_id`);
+  let n = 0;
+  for (const c of list) {
+    await db(`dn_competitions?id=eq.${c.id}`, "PATCH", { announced_at: now }, "return=minimal");
+    const cr = c.criteria ?? {};
+    const rows = (await db("rpc/dn_comp_results", "POST", { p_id: c.id })).map((r: any) => ({
+      ...r,
+      pts: (cr.progress ? 10 * Number(r.ayat) : 0) + (cr.sessions ? 3 * (r.sessions + r.practice) : 0) + (cr.duration ? Math.floor(r.dur / 60) : 0),
+    })).sort((a: any, b: any) => b.pts - a.pts);
+    if (!rows.length) continue;
+    const medal = ["🥇", "🥈", "🥉"];
+    const top = rows.slice(0, 3).filter((r: any) => r.pts > 0)
+      .map((r: any, i: number) => `${medal[i]} ${esc(r.name)} — ${AR(Math.round(r.pts))} نقطة`).join("\n");
+    const head = `🏆 <b>نتائج المنافسة ${PERIOD[c.period] ?? ""}: ${esc(c.title)}</b>\n\n${top || "لم تُسجَّل نقاط في هذه المنافسة."}`;
+    const g = await one(`dn_groups?id=eq.${c.group_id}&select=teacher_id`);
+    const t = g && await one(`dn_profiles?id=eq.${g.teacher_id}&select=telegram_chat_id`);
+    if (t?.telegram_chat_id) {
+      const all = rows.map((r: any, i: number) => `${AR(i + 1)}. ${esc(r.name)} — ${AR(Math.round(r.pts))}`).join("\n");
+      await send(t.telegram_chat_id, `${head}\n\n<b>الترتيب الكامل:</b>\n${all}`, openBtn("افتحي الحلقة"));
+    }
+    for (const [i, r] of rows.entries()) {
+      if (!r.chat) continue;
+      await send(r.chat, `${head}\n\nترتيبكِ: <b>${AR(i + 1)}</b> من ${AR(rows.length)} (${AR(Math.round(r.pts))} نقطة)\nبارك الله في جهدكِ 🌿`, openBtn());
+    }
     n++;
   }
   return n;

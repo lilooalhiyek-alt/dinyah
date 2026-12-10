@@ -109,3 +109,23 @@ create index if not exists dn_contacts_phone_key on public.dn_contacts(phone_key
 grant usage on schema public to service_role;
 grant select, insert, update, delete on all tables in schema public to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- إعلان نتائج المنافسات عند انتهائها (البوت يستدعيها بمفتاح الخدمة)
+alter table public.dn_competitions add column if not exists announced_at timestamptz;
+create or replace function public.dn_comp_results(p_id uuid)
+returns table(user_id uuid, name text, chat bigint, sessions int, practice int, ayat numeric, dur int)
+language sql stable security definer set search_path = public as $$
+  with c as (select * from dn_competitions where id = p_id)
+  select p.id, p.name, p.telegram_chat_id,
+    count(s.id)::int,
+    coalesce(sum(coalesce((s.meta->>'practice')::int, 0)), 0)::int,
+    coalesce(sum((s.to_ayah - s.from_ayah + 1) * coalesce((s.grade->>'score')::numeric, 0) / 100), 0),
+    coalesce(sum(coalesce((s.meta->>'dur')::int, 0)), 0)::int
+  from c
+  join dn_groups g on g.id = c.group_id
+  join dn_profiles p on p.group_id = c.group_id and p.id <> g.teacher_id and (cardinality(c.members) = 0 or p.id = any(c.members))
+  left join dn_submissions s on s.user_id = p.id and s.group_id = c.group_id and s.created_at >= c.starts_at and s.created_at < c.ends_at
+  group by p.id, p.name, p.telegram_chat_id
+$$;
+revoke all on function public.dn_comp_results(uuid) from public, anon, authenticated;
+grant execute on function public.dn_comp_results(uuid) to service_role;
