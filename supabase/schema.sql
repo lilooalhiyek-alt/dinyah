@@ -123,3 +123,4 @@ alter table public.dn_groups add column if not exists teacher_name text not null
 
 -- تلميحات أثناء التسميع (١٠ ديسمبر)
 alter table public.dn_submissions add column if not exists hints jsonb not null default '[]'::jsonb;
+alter table public.dn_submissions add column if not exists meta jsonb not null default '{}'::jsonb;

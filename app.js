@@ -108,7 +108,7 @@ const Remote = {
     return t ? JSON.parse(t) : null;
   },
   mapGroup: (g) => ({ id: g.id, name: g.name, kind: g.kind, code: g.code, teacher: g.teacher_name || '', wird: g.wird, question: g.question || '', members: [] }),
-  mapSub: (x, names) => ({ id: x.id, uid: x.user_id, name: names[x.user_id] || '', gid: x.group_id, type: x.type, s: x.surah, from: x.from_ayah, to: x.to_ayah, at: Date.parse(x.created_at), status: x.status, grade: x.grade || undefined, audio: x.audio_path, hints: x.hints || [] }),
+  mapSub: (x, names) => ({ id: x.id, uid: x.user_id, name: names[x.user_id] || '', gid: x.group_id, type: x.type, s: x.surah, from: x.from_ayah, to: x.to_ayah, at: Date.parse(x.created_at), status: x.status, grade: x.grade || undefined, audio: x.audio_path, hints: x.hints || [], meta: x.meta || {} }),
   async pull() {
     await this.session();
     const [p] = await this.q(`dn_profiles?id=eq.${this.uid}&select=*`);
@@ -162,7 +162,7 @@ const Remote = {
     const path = `${this.uid}/${sub.id}.${ext}`;
     const r = await this.raw(`/storage/v1/object/dn-audio/${path}`, 'POST', blob, false, { 'Content-Type': blob.type || 'audio/webm', 'x-upsert': 'true' });
     if (!r.ok) throw new Error('upload ' + r.status);
-    await this.q('dn_submissions', 'POST', { id: sub.id, user_id: this.uid, group_id: sub.gid, type: sub.type, surah: sub.s, from_ayah: sub.from, to_ayah: sub.to, audio_path: path, hints: sub.hints || [] }, 'return=minimal');
+    await this.q('dn_submissions', 'POST', { id: sub.id, user_id: this.uid, group_id: sub.gid, type: sub.type, surah: sub.s, from_ayah: sub.from, to_ayah: sub.to, audio_path: path, hints: sub.hints || [], meta: sub.meta || {} }, 'return=minimal');
     sub.audio = path;
   },
   async audio(path) {
@@ -605,6 +605,10 @@ function recitePanel(done) {
   return `<div class="ayahbig rv" id="rv">${html}</div>`;
 }
 let recorder = null, recStream = null, recTimer = null;
+/* محاولات التدريب: خاصة بالحافظة، تُحفظ على جهازها فقط ولا تُرسل */
+const pracKey = () => `${rc.s}:${rc.from}-${rc.to}`;
+const pracCount = () => (S.practice || []).filter((x) => x.k === pracKey() && !x.done).length;
+const fmtDur = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function renderRecite() {
   if (rc.s == null) { const w = wird(); rc.s = w.s; rc.from = w.from; rc.to = w.to; }
   const T = TYPES[rc.type], sur = sura(rc.s);
@@ -612,6 +616,7 @@ function renderRecite() {
   if (rc.state === 'idle') {
     recBox = `<button class="mic" data-act="rec" aria-label="ابدئي التسجيل"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3"/></svg></button>
       <p style="text-align:center;font-weight:700">اضغطي وابدئي التسميع</p>
+      ${pracCount() ? `<p class="small muted" style="text-align:center">تدرّبتِ على هذا المقطع ${AR(pracCount())} ${pracCount() === 1 ? 'مرة' : 'مرات'}.</p>` : '<p class="small muted" style="text-align:center">بعد التسجيل تختارين: حفظه تدريباً خاصاً بكِ، أو اعتماده وإرساله للمعلمة.</p>'}
       ${rc.err ? `<div class="card" style="border-color:var(--warn)"><b>${esc(rc.err)}</b>
         <p class="small muted" style="margin-top:6px">حلول بديلة:</p>
         <ol class="small" style="margin:0;padding-inline-start:20px"><li>تأكدي من السماح للموقع باستخدام الميكروفون (في الآيفون: الإعدادات ← Safari ← الميكروفون ← سماح)، ثم حاولي مرة أخرى.</li><li>أو أرسلي تسميعك كرسالة صوتية لبوت الحلقة في تيليجرام${CONFIG.telegramBot ? '' : ' (يتفعّل قريباً)'}.</li></ol></div>` : ''}`;
@@ -625,9 +630,18 @@ function renderRecite() {
   } else if (rc.state === 'review') {
     recBox = `<h3>اسمعي تسميعك قبل الإرسال</h3><audio controls src="${rc.url}"></audio>
       ${rc.type === 0 ? '' : `${recitePanel(true)}<p class="small muted">${rc.hints.length ? `استخدمتِ ${AR(rc.hints.length)} تلميح (الكلمات الملوّنة بالذهبي)، وستطّلع عليها المعلمة.` : 'لم تستخدمي أي تلميح، أحسنتِ 👏'}</p>`}
-      <div class="grid2"><button class="btn ghost" data-act="recAgain">سجّلي من جديد</button><button class="btn" data-act="send">أرسلي للمعلمة</button></div>`;
+      <h3 style="margin-top:14px">ماذا تريدين أن تفعلي بهذا التسميع؟</h3>
+      <div class="stack">
+        <button class="btn block" data-act="confirmSend">اعتماده تسميعاً نهائياً وإرساله للمعلمة</button>
+        <button class="btn ghost block" data-act="practice">حفظه تدريباً (خاص بكِ ولا يُرسل)</button>
+        <button class="btn ghost block sm" data-act="recAgain">حذفه والتسجيل من جديد</button>
+      </div>`;
+  } else if (rc.state === 'practiced') {
+    recBox = `<div style="text-align:center;padding:10px 0"><div style="font-size:2.4rem" aria-hidden="true">✓</div><h2>حُفظت محاولة التدريب</h2>
+      <p class="muted">هذه محاولتكِ رقم ${AR(pracCount())} على هذا المقطع. التدريب خاص بكِ ولا يصل إلى المعلمة.</p>
+      <div class="stack"><button class="btn block" data-act="recAgain">ابدئي التسميع النهائي</button><button class="btn ghost block" data-act="recAgain">تدرّبي مرة أخرى</button></div></div>`;
   } else {
-    recBox = `<div style="text-align:center;padding:10px 0"><div style="font-size:3rem" aria-hidden="true">✓</div><h2>وصل تسميعك للمعلمة</h2>
+    recBox = `<div style="text-align:center;padding:10px 0"><div style="font-size:3rem" aria-hidden="true">✓</div><h2>اعتُمد تسميعكِ وأُرسل تقريره للمعلمة</h2>
       <p class="muted">${CONFIG.telegramBot ? 'سيصلكِ إشعار في تيليجرام فور صدور تقييمكِ.' : 'سيظهر تقييمكِ في صفحة الحلقة فور أن تقيّمه المعلمة.'}</p>
       <button class="btn ghost" data-act="recAgain">تسميع جديد</button></div>`;
   }
@@ -672,6 +686,7 @@ async function startRec() {
     if (recorder._cancel) { recorder = null; return; }
     recorder = null;
     if (!chunks.length) { rc.state = 'idle'; rc.err = 'التسجيل فارغ، حاولي مرة أخرى.'; renderRecite(); return; }
+    rc.dur = Math.round((Date.now() - rc.t0) / 1000);
     setBlob(new Blob(chunks, { type: chunks[0].type || mime || 'audio/webm' }));
   };
   recorder.start(1000); rc.state = 'rec'; rc.t0 = Date.now(); rc.pos = 0; rc.hints = []; renderRecite();
@@ -695,13 +710,15 @@ function stopRec(cancel) {
 }
 async function sendRec() {
   const p = me(), id = newId();
-  const sub = { id, uid: p.id, name: p.name, gid: p.gid, type: rc.type, s: rc.s, from: rc.from, to: rc.to, at: Date.now(), status: 'pending', hints: rc.type === 0 ? [] : rc.hints.slice() };
+  const sub = { id, uid: p.id, name: p.name, gid: p.gid, type: rc.type, s: rc.s, from: rc.from, to: rc.to, at: Date.now(), status: 'pending', hints: rc.type === 0 ? [] : rc.hints.slice(), meta: { practice: pracCount(), dur: rc.dur || 0 } };
   if (Remote.on) {
     const b = $('[data-act="send"]'); if (b) { b.disabled = true; b.textContent = 'جاري الإرسال…'; }
-    try { await Remote.sendSub(sub, rc.blob); } catch { netErr(); if (b) { b.disabled = false; b.textContent = 'أرسلي للمعلمة'; } return; }
+    try { await Remote.sendSub(sub, rc.blob); } catch { netErr(); if (b) { b.disabled = false; b.textContent = 'نعم، اعتمدي وأرسلي'; } return; }
   }
   await AudioStore.put(id, rc.blob);
   S.subs.push(sub);
+  (S.practice || []).forEach((x) => { if (x.k === pracKey()) x.done = true; });
+  closeSheet();
   touchDay(); save();
   rc.state = 'sent'; if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null;
   renderRecite();
@@ -724,7 +741,7 @@ function subCard(x, teacher) {
   const g = x.grade;
   return `<button class="item" data-act="${teacher ? 'grade' : 'mySub'}" data-v="${x.id}">
     <span class="num">${g ? AR(g.score) : '…'}</span>
-    <span class="grow"><b>${teacher ? esc(x.name) + ' · ' : ''}${TYPES[x.type].l}</b><br><span class="muted small">${rangeLabel(x.s, x.from, x.to)} · ${new Date(x.at).toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' })}</span></span>
+    <span class="grow"><b>${teacher ? esc(x.name) + ' · ' : ''}${TYPES[x.type].l}</b><br><span class="muted small">${rangeLabel(x.s, x.from, x.to)} · ${new Date(x.at).toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' })}${x.meta?.practice ? ` · تدرّبت ${AR(x.meta.practice)} ${x.meta.practice === 1 ? 'مرة' : 'مرات'}` : ''}${x.hints?.length ? ` · ${AR(x.hints.length)} تلميح` : ''}</span></span>
     <span class="badge ${g ? 'ok' : 'wait'}">${g ? gradeWord(g.score) : 'بانتظار التقييم'}</span></button>`;
 }
 function renderHalaqa() {
@@ -857,7 +874,7 @@ function drawGrade(x, ro) {
   const sc = scoreOf(x);
   openSheet(`
     <div class="row between"><b>${ro ? 'تقييمك' : 'تقييم ' + esc(x.name)}</b><button class="icon-btn" data-act="close" aria-label="إغلاق">✕</button></div>
-    <p class="muted small">${TYPES[x.type].l} · ${rangeLabel(x.s, x.from, x.to)}</p>
+    <p class="muted small">${TYPES[x.type].l} · ${rangeLabel(x.s, x.from, x.to)}${x.meta?.dur ? ` · المدة ${fmtDur(x.meta.dur)}` : ''}${x.meta?.practice ? ` · تدرّبت قبله ${AR(x.meta.practice)} ${x.meta.practice === 1 ? 'مرة' : 'مرات'}` : ''}</p>
     ${gradeUrl ? `<audio controls id="gaud" src="${gradeUrl}"></audio>` : '<p class="muted small">التسجيل الصوتي غير متوفر على هذا الجهاز.</p>'}
     ${hints.length ? `<div class="card" style="margin:8px 0;padding:10px"><b>طلبت ${AR(hints.length)} تلميح أثناء التسميع</b><p class="small muted" style="margin:4px 0">اضغطي على الكلمة لسماع المقطع الذي قبلها.</p>
       <div class="row" style="flex-wrap:wrap;gap:6px">${hints.map((h) => `<button class="btn ghost sm" data-act="seek" data-t="${h.t}"><span class="word">${esc(h.w)}</span> · ${Math.floor(h.t / 60)}:${String(Math.floor(h.t % 60)).padStart(2, '0')}</button>`).join('')}</div></div>` : ''}
@@ -1002,6 +1019,20 @@ const ACT = {
   seek: (el) => { const au = $('#gaud'); if (!au) return; au.currentTime = Math.max(0, +el.dataset.t - 4); au.play(); },
   recAgain: () => { if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null; rc.state = 'idle'; rc.err = ''; renderRecite(); },
   send: () => sendRec(),
+  confirmSend: () => {
+    const n = pracCount();
+    openSheet(`<h3>اعتماد التسميع النهائي</h3>
+      <p>هل تريدين اعتماد هذا التسميع وإرسال تقريره إلى المعلمة؟</p>
+      <div class="card" style="padding:10px"><p class="small" style="margin:0">${TYPES[rc.type].l} · ${rangeLabel(rc.s, rc.from, rc.to)}<br>مدة التسميع: ${fmtDur(rc.dur || 0)}${rc.type === 0 ? '' : ` · التلميحات: ${AR(rc.hints.length)}`}${n ? `<br>محاولات التدريب قبله: ${AR(n)}` : ''}</p></div>
+      <p class="small muted">بعد الاعتماد لا يمكن تعديل التسميع${CONFIG.telegramBot ? '، ويصل تنبيه للمعلمة في تيليجرام' : ''}.</p>
+      <div class="grid2"><button class="btn ghost" data-act="close">ليس بعد</button><button class="btn" data-act="send">نعم، اعتمدي وأرسلي</button></div>`);
+  },
+  practice: () => {
+    S.practice = (S.practice || []).slice(-49);
+    S.practice.push({ k: pracKey(), type: rc.type, at: Date.now(), hints: rc.hints.length, dur: rc.dur || 0 });
+    touchDay(); save();
+    if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null; rc.state = 'practiced'; renderRecite();
+  },
   hTab: (el) => { hTab = el.dataset.v; renderHalaqa(); },
   grade: (el) => { gr = null; openGrade(el.dataset.v, false); },
   mySub: (el) => { const x = S.subs.find((y) => y.id === el.dataset.v); if (!x?.grade) { toast('بانتظار تقييم المعلمة'); return; } gr = null; openGrade(x.id, true); },
