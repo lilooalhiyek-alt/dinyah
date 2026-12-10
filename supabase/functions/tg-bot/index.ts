@@ -4,7 +4,9 @@
 const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const HOOK = Deno.env.get("HOOK_SECRET") ?? "";
 const SB = Deno.env.get("SUPABASE_URL") ?? "";
-const KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+// مفتاح الخدمة: المفاتيح الجديدة (sb_secret) إن وُجدت، وإلا القديم
+const KEY = (() => { try { const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); const v = Object.values(k)[0]; if (typeof v === "string" && v) return v; } catch { /* */ } return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""; })();
+const AUTH: Record<string, string> = KEY.startsWith("eyJ") ? { apikey: KEY, Authorization: `Bearer ${KEY}` } : { apikey: KEY };
 const APP = "https://lilooalhiyek-alt.github.io/dinyah/";
 const TG = "https://api.telegram.org/bot" + TOKEN;
 
@@ -35,7 +37,7 @@ const send = (chat_id: number | string, text: string, reply_markup?: unknown) =>
 async function db(path: string, method = "GET", body?: unknown, prefer = "return=representation") {
   const r = await fetch(`${SB}/rest/v1/${path}`, {
     method,
-    headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json", Prefer: prefer },
+    headers: { ...AUTH, "Content-Type": "application/json", Prefer: prefer },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const t = await r.text();
@@ -126,7 +128,7 @@ async function onVoice(chat: number, prof: any, m: any, media: any) {
       const ext = /mp4|m4a|aac/.test(mime) ? "m4a" : /mpeg|mp3/.test(mime) ? "mp3" : "ogg";
       const path = `${prof.id}/${id}.${ext}`;
       const up = await fetch(`${SB}/storage/v1/object/dn-audio/${path}`, {
-        method: "POST", headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": mime, "x-upsert": "true" }, body: bin,
+        method: "POST", headers: { ...AUTH, "Content-Type": mime, "x-upsert": "true" }, body: bin,
       });
       if (up.ok) audio_path = path; else console.error("upload", up.status, await up.text());
     }
@@ -287,6 +289,6 @@ Deno.serve(async (req) => {
     return new Response("forbidden", { status: 403 });
   } catch (e) {
     console.error(e);
-    return new Response("error", { status: 200 }); // لا نجعل تيليجرام يعيد المحاولة بلا نهاية
+    return new Response("error: " + String((e as Error)?.message ?? e).slice(0, 300), { status: 200, headers: CORS }); // لا نجعل تيليجرام يعيد المحاولة بلا نهاية
   }
 });
