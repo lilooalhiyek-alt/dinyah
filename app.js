@@ -143,6 +143,10 @@ const Remote = {
       this.q('dn_user_data?on_conflict=user_id', 'POST', { user_id: S.profile.id, memorized: S.mem, reflections: S.refl, activity: S.act, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal').catch(() => {});
     }, 1500);
   },
+  async savePhone(phone) {
+    await this.session();
+    await this.q('dn_contacts?on_conflict=user_id', 'POST', { user_id: this.uid, phone, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal');
+  },
   async saveProfile(patch) {
     await this.session();
     const row = { id: this.uid, ...patch };
@@ -196,7 +200,11 @@ function loadTajweed() {
   return tjLoading;
 }
 const sura = (n) => Q.surahs[n - 1];
-const ayahText = (s, a) => sura(s).a[a - 1];
+/* البسملة جزء من التسميع في أول كل سورة (عدا الفاتحة التي هي آيتها الأولى، والتوبة). تُرقَّم داخلياً آية 0 */
+const BASMALA = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِیمِ';
+const hasBasmala = (s) => s !== 1 && s !== 9;
+const firstA = (s, from) => (from === 1 && hasBasmala(s) ? 0 : from);
+const ayahText = (s, a) => (a === 0 ? BASMALA : sura(s).a[a - 1]);
 const ayahPage = (s, a) => sura(s).p[a - 1];
 
 /* أحكام التجويد */
@@ -337,7 +345,17 @@ const go = (r) => { if (location.hash === '#' + r) route(); else location.hash =
 const view = (html) => { $('#view').innerHTML = html; };
 
 /* ---------- التسجيل السهل ---------- */
-let onb = { step: 1, name: '', role: 'student', err: '' };
+let onb = { step: 1, name: '', phone: '', role: 'student', err: '' };
+/* رقم الجوال: اختياري وخاص (جدول dn_contacts لا يقرؤه إلا صاحبه). يُستخدم لربط حسابها ببوت تيليجرام لإرسال التقارير */
+function normPhone(v) {
+  let d = String(v || '').replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g, (c) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (/^05\d{8}$/.test(d)) d = '966' + d.slice(1);
+  else if (/^5\d{8}$/.test(d)) d = '966' + d;
+  return d.length >= 9 && d.length <= 15 ? '+' + d : null;
+}
+const showPhone = (p) => (p && p.startsWith('+9665') ? '0' + p.slice(4) : p || '');
 function renderOnboard() {
   const st = S.settings, o = onb;
   const dots = [1, 2, 3].map((n) => `<i class="${n <= o.step ? 'on' : ''}"></i>`).join('');
@@ -351,9 +369,12 @@ function renderOnboard() {
     <p class="onb-basmala">بسم الله، توكلتُ على الله</p>`;
   } else if (o.step === 2) {
     body = `<h1>اسمكِ الكريم</h1>
-    <p class="muted">نكتفي بالاسم فقط، بدون بريد إلكتروني أو كلمة مرور.</p>
+    <p class="muted">لا نحتاج بريداً إلكترونياً ولا كلمة مرور.</p>
     <label class="lbl" for="nm">الاسم</label>
     <input id="nm" class="inp" autocomplete="given-name" value="${esc(o.name)}" placeholder="مثلاً: زهراء">
+    <label class="lbl" for="ph" style="margin-top:14px">رقم الجوال <span class="muted small">(اختياري، ويُستحسن)</span></label>
+    <input id="ph" class="inp" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" value="${esc(o.phone)}" placeholder="05xxxxxxxx">
+    <p class="small muted" style="margin-top:6px">لنرسل لكِ التقارير والتنبيهات عبر تيليجرام. لا يظهر رقمكِ لأحد.</p>
     ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}`;
   } else {
     body = `<div class="seg" role="tablist">
@@ -387,13 +408,16 @@ function renderOnboard() {
   const n = $('#nm'); if (n) { n.focus(); n.addEventListener('keydown', (e) => { if (e.key === 'Enter') ACT.onbNext(); }); }
 }
 async function finishOnboard(gid, role) {
+  const ph = normPhone(onb.phone); if (ph) S.phone = ph;
   if (Remote.on) {
     try { if (!gid) await Remote.saveProfile({ name: onb.name.trim(), role: role || 'student' }); await Remote.pull(); } catch { netErr(); return; }
-    onb = { step: 1, name: '', role: 'student', err: '' }; location.hash = 'home'; route(); return;
+    if (ph) Remote.savePhone(ph).catch(() => {});
+    save();
+    onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = 'home'; route(); return;
   }
   S.profile = { id: uid(), name: onb.name.trim(), role: role || 'student', gid: gid || null, at: Date.now() };
   if (gid && S.groups[gid] && role !== 'teacher') S.groups[gid].members.push({ id: S.profile.id, name: S.profile.name });
-  save(); onb = { step: 1, name: '', role: 'student', err: '' };
+  save(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' };
   location.hash = 'home'; route();
 }
 
@@ -457,7 +481,7 @@ function renderMushaf() {
     if (s !== cur) {
       if (cur) html += '</div>';
       cur = s;
-      if (a === 1) html += `<div class="shead">سورة ${esc(sura(s).name)} · ${sura(s).mk ? 'مكية' : 'مدنية'} · ${AR(sura(s).a.length)} آية</div>` + (s !== 1 && s !== 9 ? '<div class="basmala">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِیمِ</div>' : '');
+      if (a === 1) html += `<div class="shead">سورة ${esc(sura(s).name)} · ${sura(s).mk ? 'مكية' : 'مدنية'} · ${AR(sura(s).a.length)} آية</div>` + (hasBasmala(s) ? (() => { const bk = `${s}:0`, bo = peek.has(bk), bh = st.mode !== 'show' && !bo; return `<div class="basmala"><span class="ayah ${bh ? 'hid' : ''} ${bo && st.mode !== 'show' ? 'peek' : ''}" data-act="ayah" data-k="${bk}">${ayahInner(s, 0, st.mode, bo)}</span></div>`; })() : '');
       html += `<div class="ayat ${st.lines ? 'lines flow' : ''}">`;
     }
     const k = `${s}:${a}`, open = peek.has(k), hidden = st.mode !== 'show' && !open;
@@ -589,18 +613,18 @@ let rc = { type: 2, s: null, from: null, to: null, state: 'idle', blob: null, ur
 /* كلمات المقطع كقائمة واحدة: {a, i, w} بدون علامات الوقف */
 function rangeWords(s, from, to) {
   const out = [];
-  for (let a = from; a <= to; a++) ayahText(s, a).split(' ').forEach((w, i) => { if (!isMark(w)) out.push({ a, i, w }); });
+  for (let a = firstA(s, from); a <= to; a++) ayahText(s, a).split(' ').forEach((w, i) => { if (!isMark(w)) out.push({ a, i, w }); });
   return out;
 }
 /* لوحة الآيات أثناء التسميع: تنكشف أول بأول، والمخفي نقاط */
 function recitePanel(done) {
   const ws = rangeWords(rc.s, rc.from, rc.to), hk = new Set(rc.hints.map((h) => h.k));
-  if (rc.type === 0) return `<div class="ayahbig rv">${ws.map((x, j) => esc(x.w) + (ws[j + 1]?.a !== x.a ? ` <span class="anum">${AR(x.a)}</span>` : '')).join(' ')}</div>`;
+  if (rc.type === 0) return `<div class="ayahbig rv">${ws.map((x, j) => esc(x.w) + (ws[j + 1]?.a !== x.a ? (x.a ? ` <span class="anum">${AR(x.a)}</span>` : '<br>') : '')).join(' ')}</div>`;
   let html = '';
   ws.forEach((x, j) => {
     const k = `${rc.s}:${x.a}:${x.i}`, shown = done || j < rc.pos;
     html += shown ? `<span class="w ${hk.has(k) ? 'hint' : ''}">${esc(x.w)}</span>` : '<span class="hid" aria-hidden="true">•••</span>';
-    if (ws[j + 1]?.a !== x.a) html += ` <span class="anum">${AR(x.a)}</span>`;
+    if (ws[j + 1]?.a !== x.a) html += x.a ? ` <span class="anum">${AR(x.a)}</span>` : '<br>';
     html += ' ';
   });
   return `<div class="ayahbig rv" id="rv">${html}</div>`;
@@ -820,7 +844,7 @@ function report(userId) {
   const topCats = Object.entries(cats).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const weakAyat = Object.entries(weak).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k.split(':').map(Number));
   const plan = [];
-  if (weakAyat.length) plan.push(`كرري ${weakAyat.map(([s, a]) => `${sura(s).name} ${AR(a)}`).join('، ')} ثلاث مرات قبل النوم لمدة ٣ أيام، ثم سمّعيها موصولةً بالآية التي قبلها.`);
+  if (weakAyat.length) plan.push(`كرري ${weakAyat.map(([s, a]) => `${sura(s).name} ${a ? AR(a) : '(البسملة)'}`).join('، ')} ثلاث مرات قبل النوم لمدة ٣ أيام، ثم سمّعيها موصولةً بالآية التي قبلها.`);
   if (cats.mutash) plan.push('اكتبي المواضع المتشابهة التي تخلطين بينها متجاورةً، وقارني الفرق قبل كل تسميع.');
   if ((cats.madd || 0) + (cats.ghunna || 0) + (cats.tafkhim || 0) + (cats.makharij || 0) > 0) plan.push('راجعي بطاقة التجويد لآيات الورد قبل التسميع القادم.');
   if (cats.hes) plan.push('اقرئي الورد بصوت مسموع مرتين يومياً حتى تتقنيه دون توقف.');
@@ -832,7 +856,7 @@ function reportCard(r, title) {
   return `<section class="card"><div class="row between"><h3 style="margin:0">${esc(title)}</h3><span class="badge">آخر ٧ أيام</span></div>
     <div class="grid3" style="margin:12px 0"><div class="stat"><b>${r.avg == null ? '—' : AR(r.avg) + '٪'}</b><span>إتقان</span></div><div class="stat"><b>${AR(r.days)} / ٧</b><span>أيام تسميع</span></div><div class="stat"><b>${AR(r.topCats.reduce((t, [, n]) => t + n, 0))}</b><span>ملاحظة</span></div></div>
     ${r.topCats.length ? `<p class="small"><b>أكثر الملاحظات:</b> ${r.topCats.map(([c, n]) => `${CATS[c][0]} (${AR(n)})`).join('، ')}</p>` : ''}
-    ${r.weakAyat.length ? `<p class="small"><b>مواضع تحتاج إلى تثبيت:</b> ${r.weakAyat.map(([s, a]) => `${esc(sura(s).name)} ${AR(a)}`).join('، ')}</p>` : ''}
+    ${r.weakAyat.length ? `<p class="small"><b>مواضع تحتاج إلى تثبيت:</b> ${r.weakAyat.map(([s, a]) => `${esc(sura(s).name)} ${a ? AR(a) : '(البسملة)'}`).join('، ')}</p>` : ''}
     ${r.plan.length ? `<p class="small"><b>خطة المراجعة:</b> ${r.plan.map(esc).join(' ')}</p>` : `<p class="small muted">${AR(r.count - r.graded)} تسميع بانتظار التقييم.</p>`}</section>`;
 }
 
@@ -858,9 +882,9 @@ function scoreOf(x) {
 function drawGrade(x, ro) {
   const T = TYPES[x.type], hints = x.hints || [], hk = new Set(hints.map((h) => h.k));
   let ayat = '';
-  for (let a = x.from; a <= x.to; a++) {
+  for (let a = firstA(x.s, x.from); a <= x.to; a++) {
     const words = ayahText(x.s, a).split(' ');
-    ayat += words.map((w, i) => { const k = `${x.s}:${a}:${i}`; return isMark(w) ? esc(w) : `<span class="w ${ro ? '' : 'tap'} ${gr.words.has(k) ? 'err' : ''} ${hk.has(k) ? 'hint' : ''}" ${ro ? '' : `data-act="word" data-k="${k}"`}>${esc(w)}</span>`; }).join(' ') + ` <span class="anum">${AR(a)}</span> `;
+    ayat += words.map((w, i) => { const k = `${x.s}:${a}:${i}`; return isMark(w) ? esc(w) : `<span class="w ${ro ? '' : 'tap'} ${gr.words.has(k) ? 'err' : ''} ${hk.has(k) ? 'hint' : ''}" ${ro ? '' : `data-act="word" data-k="${k}"`}>${esc(w)}</span>`; }).join(' ') + (a ? ` <span class="anum">${AR(a)}</span> ` : '<br>');
   }
   let rules = '';
   if (T.rules) {
@@ -905,6 +929,8 @@ function renderSettings() {
     <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="margin-top:10px;min-height:56px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>
     <p class="small muted" style="margin-top:8px">ويمكنكِ أيضاً تكبير الصفحة بإصبعين.</p></section>
   <section class="card"><h3>اسمك</h3><div class="row"><input id="pname" class="inp" style="flex:1" value="${esc(p.name)}" aria-label="الاسم"><button class="btn" data-act="saveName">احفظي</button></div></section>
+  <section class="card"><h3>رقم الجوال</h3><p class="small muted">لاستلام التقارير والتنبيهات عبر تيليجرام. لا يظهر لأحد.</p>
+    <div class="row"><input id="pphone" class="inp" style="flex:1;text-align:right" type="tel" inputmode="tel" dir="ltr" value="${esc(showPhone(S.phone))}" placeholder="05xxxxxxxx" aria-label="رقم الجوال"><button class="btn" data-act="savePhone">احفظي</button></div></section>
   ${Remote.on ? `<section class="card"><h3>حسابك</h3><p class="small muted">بياناتك محفوظة في قاعدة البيانات ومربوطة بهذا الجهاز والمتصفح. يُرجى عدم مسح بيانات المتصفح حتى لا يضيع حسابكِ.</p></section>` : `<section class="card"><h3>تجربة التطبيق</h3><p class="small muted">البيانات محفوظة في هذا الجهاز مؤقتاً. بدّلي بين واجهة الحافظة وواجهة المعلمة لتجربة الدورة كاملة: سمّعي كحافظة، ثم قيّمي كمعلمة.</p>
     <div class="seg"><button class="${!isTeacher() ? 'on' : ''}" data-act="role" data-v="student">واجهة الحافظة</button><button class="${isTeacher() ? 'on' : ''}" data-act="role" data-v="teacher">واجهة المعلمة</button></div></section>`}
   <section class="card"><h3>أضيفيه إلى الشاشة الرئيسية</h3>
@@ -932,7 +958,7 @@ const ACT = {
   size: (el) => { S.settings.size = +el.dataset.v; save(); applyLook(); me() ? route() : renderOnboard(); },
   hc: () => { S.settings.hc = !S.settings.hc; save(); applyLook(); me() ? (location.hash === '#mushaf' ? renderMushaf() : route()) : renderOnboard(); },
   onbNext: () => {
-    if (onb.step === 2) { const v = ($('#nm')?.value || '').trim(); onb.name = v; if (!v) { onb.err = 'فضلاً اكتبي اسمكِ لتتعرّف عليكِ المعلمة.'; renderOnboard(); return; } }
+    if (onb.step === 2) { const v = ($('#nm')?.value || '').trim(); onb.name = v; onb.phone = ($('#ph')?.value || '').trim(); if (!v) { onb.err = 'فضلاً اكتبي اسمكِ لتتعرّف عليكِ المعلمة.'; renderOnboard(); return; } if (normPhone(onb.phone) === null) { onb.err = 'رقم الجوال غير صحيح. اكتبيه هكذا: 05xxxxxxxx، أو اتركيه فارغاً.'; renderOnboard(); return; } }
     onb.err = ''; onb.step++; renderOnboard();
   },
   onbBack: () => { onb.err = ''; onb.step--; renderOnboard(); },
@@ -991,12 +1017,12 @@ const ACT = {
   lines: () => { S.settings.lines = !S.settings.lines; save(); renderMushaf(); },
   ayah: (el) => {
     const k = el.dataset.k, [s, a] = k.split(':').map(Number);
-    if (S.settings.mode === 'show') { openAyah(s, a); return; }
+    if (S.settings.mode === 'show') { if (a) openAyah(s, a); return; }
     peek.has(k) ? peek.delete(k) : peek.add(k);
     if (!S.act[ymd()]) touchDay();
     const sp = $(`.ayah[data-k="${k}"]`), open = peek.has(k);
     sp.classList.toggle('hid', !open); sp.classList.toggle('peek', open);
-    sp.innerHTML = `${ayahInner(s, a, S.settings.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button>`;
+    sp.innerHTML = a === 0 ? ayahInner(s, 0, S.settings.mode, open) : `${ayahInner(s, a, S.settings.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button>`;
   },
   card: (el) => { const [s, a] = el.dataset.k.split(':').map(Number); openAyah(s, a); },
   index: () => openIndex(),
@@ -1062,6 +1088,12 @@ const ACT = {
     g.wird = wirdV; g.question = q; save(); toast('حُفظ الورد'); renderHalaqa();
   },
   copy: async (el) => { try { await navigator.clipboard.writeText(el.dataset.v); toast('نُسخت الرسالة'); } catch { openSheet(`<h3>انسخي الرسالة</h3><textarea class="inp" readonly>${esc(el.dataset.v)}</textarea><button class="btn block" style="margin-top:10px" data-act="close">تم</button>`); } },
+  savePhone: async () => {
+    const v = $('#pphone').value.trim(), ph = normPhone(v);
+    if (ph === null) { toast('رقم الجوال غير صحيح. اكتبيه هكذا: 05xxxxxxxx'); return; }
+    if (Remote.on) { try { await Remote.savePhone(ph); } catch { netErr(); return; } }
+    S.phone = ph; save(); toast(ph ? 'حُفظ رقم الجوال' : 'حُذف رقم الجوال');
+  },
   saveName: async () => { const v = $('#pname').value.trim(); if (!v) return; if (Remote.on) { try { await Remote.saveProfile({ name: v }); } catch { netErr(); return; } } S.profile.name = v; save(); toast('حُفظ الاسم'); },
   role: (el) => {
     const r = el.dataset.v;
@@ -1072,7 +1104,7 @@ const ACT = {
   },
   reset: () => { $('#resetBox').innerHTML = '<div class="card" style="margin-top:10px;border-color:var(--bad)"><p><b>متأكدة؟</b> سيُحذف كل ما في هذا الجهاز: الاسم والحلقة والتسميعات.</p><div class="grid2"><button class="btn ghost" data-act="resetNo">لا</button><button class="btn warn" data-act="resetYes">امسحي</button></div></div>'; },
   resetNo: () => { $('#resetBox').innerHTML = ''; },
-  resetYes: async () => { for (const x of S.subs) await AudioStore.del(x.id); S = fresh(); save(); if (Remote.on) { LS.set('auth', null); Remote.auth = null; } applyLook(); onb = { step: 1, name: '', role: 'student', err: '' }; location.hash = ''; route(); }
+  resetYes: async () => { for (const x of S.subs) await AudioStore.del(x.id); S = fresh(); save(); if (Remote.on) { LS.set('auth', null); Remote.auth = null; } applyLook(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = ''; route(); }
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');

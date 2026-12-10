@@ -48,14 +48,19 @@ select{width:100%;min-height:56px;border:1.5px solid var(--line);border-radius:1
 @keyframes blink{50%{opacity:.25}}
 @keyframes shake{25%{transform:translateX(5px)}75%{transform:translateX(-5px)}}
 .placeholder{color:var(--muted);font-family:"IBM Plex Sans Arabic",sans-serif;font-size:1rem;line-height:1.8}
-#live{text-align:center;color:var(--muted);font-size:.95rem;min-height:1.7em;margin:0 0 8px}
+#live{text-align:center;color:var(--muted);font-size:1rem;min-height:1.7em;margin:0 0 8px}
+#live.bad{background:#FBE9E7;border-radius:12px;padding:8px 10px}
 #live.bad{color:var(--bad);font-weight:600}
 #live.gold{color:var(--gold);font-weight:600}
 
 .ctl{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 22%);padding:18px 0 10px;display:flex;gap:12px;align-items:center;justify-content:center}
 #mic{width:96px;height:96px;border-radius:50%;border:0;background:var(--pri);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 10px #0f5c5014;flex:none}
 #mic.on{background:var(--rec);box-shadow:0 0 0 calc(8px + var(--lvl,0)*26px) #a8592b22}
-#mic:disabled{opacity:.45}
+#mic:disabled,#mic.wait{opacity:.4}
+.loader{text-align:center;border-color:var(--pri)}
+.loader.ok{border-color:var(--line)}
+.pct{font-size:2rem;font-weight:700;color:var(--pri);margin:0;line-height:1.2}
+.loader.ok .pct{display:none}
 #mic svg{width:40px;height:40px}
 #hint{min-height:64px;padding:0 22px;border-radius:18px;border:2px solid var(--blue);background:#fff;color:var(--blue);font-weight:700;font-size:1.05rem}
 #hint:disabled{opacity:.35}
@@ -89,20 +94,24 @@ ul.notes q{font-family:"Amiri Quran",serif;font-size:1.25rem;quotes:"«" "»"}
     <label for="surah">اختاري السورة</label>
     <select id="surah"></select>
     <div class="sz"><span>حجم خط الآيات</span><button id="szDown" aria-label="تصغير الخط">ع−</button><button id="szUp" aria-label="تكبير الخط">ع+</button></div>
-    <div class="bar" id="bar"><i></i></div>
-    <p class="status" id="status">جاري تجهيز المستمع… (تحميل مرة وحدة، حوالي 34 ميجا، الأفضل على واي فاي)</p>
   </section>
 
   <section class="card" id="stage">
     <p id="live"></p>
-    <div id="page"><p class="placeholder">اضغطي زر المايك وابدئي التسميع من حفظك.<br>الآيات بتنكتب قدامك كلمة كلمة وأنتِ تقرين.</p></div>
+    <div id="page"><p class="placeholder">اضغطي زر المايك وابدئي بالبسملة ثم السورة من حفظك.<br>الآيات بتنكتب قدامك كلمة كلمة وأنتِ تقرين.</p></div>
   </section>
 
   <section class="card" id="report" hidden></section>
 
+  <section class="card loader" id="loader" aria-live="polite">
+    <p class="pct" id="pct">٠٪</p>
+    <div class="bar" id="bar"><i></i></div>
+    <p class="status" id="status">جاري تجهيز المستمع… تحميل مرة وحدة (حوالي ٣٥ ميجا، الأفضل واي فاي)، وبعدها يفتح على طول.</p>
+  </section>
+
   <div class="ctl" id="ctl">
     <button id="hint" disabled>تلميح</button>
-    <button id="mic" disabled aria-label="ابدئي التسميع">
+    <button id="mic" class="wait" aria-label="ابدئي التسميع">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path id="micIcon" d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3"/></svg>
     </button>
     <span class="timer" id="timer">0:00</span>
@@ -111,9 +120,9 @@ ul.notes q{font-family:"Amiri Quran",serif;font-size:1.25rem;quotes:"«" "»"}
 </main>
 
 <script type="module">
-const V = '1';
+const V = '4';
 const $ = (id) => document.getElementById(id);
-const els = { surah: $('surah'), status: $('status'), bar: $('bar').firstElementChild, page: $('page'), live: $('live'), mic: $('mic'), hint: $('hint'), timer: $('timer'), report: $('report'), diag: $('diag'), setup: $('setup') };
+const els = { loader: $('loader'), pct: $('pct'), surah: $('surah'), status: $('status'), bar: $('bar').firstElementChild, page: $('page'), live: $('live'), mic: $('mic'), hint: $('hint'), timer: $('timer'), report: $('report'), diag: $('diag'), setup: $('setup') };
 const AR = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 const MIC = 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3', STOP = 'M8 8h8v8H8z';
 const SHORT = [1, ...Array.from({ length: 37 }, (_, i) => 114 - i)];
@@ -121,7 +130,12 @@ const SHORT = [1, ...Array.from({ length: 37 }, (_, i) => 114 - i)];
 let Q = null, worker = null, ready = false, running = false, words = [], shown = [], lastState = null;
 let ctx = null, stream = null, node = null, src = null, t0 = 0, tickTimer = null, wake = null, loadMs = 0, tickMs = [], lastWrong = 0, firstAyah = 1;
 
-function fail(msg) { els.status.textContent = msg; els.status.className = 'status err'; }
+let lastProg = Date.now(), stage = 'boot';
+function fail(msg) { els.loader.hidden = false; els.loader.classList.remove('ok'); els.pct.hidden = true; els.bar.parentElement.hidden = true; els.status.textContent = msg; els.status.className = 'status err'; stage = 'err: ' + msg.slice(0, 60); diag(); els.loader.scrollIntoView({ block: 'nearest' }); }
+const STAGE = { wasm: 'جاري تحميل المستمع…', model: 'جاري تحميل المستمع…', init: 'اكتمل التحميل، جاري التشغيل… (ثواني)', warm: 'لحظات ويجهز…' };
+window.addEventListener('error', (e) => { if (!ready) fail('خطأ في الصفحة: ' + (e.message || '')); });
+window.addEventListener('unhandledrejection', (e) => { if (!ready) fail('خطأ في الصفحة: ' + (e.reason && e.reason.message || e.reason || '')); });
+setInterval(() => { if (!ready && !stage.startsWith('err') && Date.now() - lastProg > 30000) { els.status.textContent = 'التحميل واقف من فترة. تأكدي من النت، ثم حدّثي الصفحة.'; els.status.className = 'status err'; } }, 5000);
 function size(d) { const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--q')); const n = Math.max(24, Math.min(64, cur + d)); document.documentElement.style.setProperty('--q', n + 'px'); try { localStorage.setItem('dn-live-q', n); } catch {} }
 $('szUp').onclick = () => size(4); $('szDown').onclick = () => size(-4);
 try { const s = +localStorage.getItem('dn-live-q'); if (s) document.documentElement.style.setProperty('--q', s + 'px'); } catch {}
@@ -135,16 +149,18 @@ async function init() {
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext && !window.webkitAudioContext) return fail('المتصفح هنا ما يسمح باستخدام المايك. افتحي الرابط من Safari أو Chrome مباشرة.');
   try { worker = new Worker('follow-worker.js?v=' + V, { type: 'module' }); }
   catch { return fail('متصفحك قديم وما يدعم تشغيل المستمع. حدّثي النظام وجربي مرة ثانية.'); }
-  worker.onerror = (e) => fail('صار خطأ في تشغيل المستمع: ' + (e.message || 'غير معروف'));
+  worker.onerror = (e) => fail('صار خطأ في تشغيل المستمع: ' + (e.message || 'غير معروف') + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : ''));
+  worker.onmessageerror = () => fail('خطأ في التواصل مع المستمع.');
   worker.onmessage = onMsg;
   worker.postMessage({ type: 'load' });
 }
 
 function onMsg(ev) {
   const m = ev.data;
-  if (m.type === 'progress') els.bar.style.width = Math.round(m.p * 100) + '%';
-  else if (m.type === 'ready') { ready = true; loadMs = m.ms; els.bar.parentElement.hidden = true; els.status.textContent = 'المستمع جاهز. كل شي يشتغل على جوالك، وصوتك ما يطلع منه.'; els.mic.disabled = false; diag(); }
-  else if (m.type === 'error') { fail('خطأ: ' + m.msg); if (running) stop(); }
+  if (m.type === 'alive') { stage = 'worker'; lastProg = Date.now(); diag(); }
+  else if (m.type === 'progress') { lastProg = Date.now(); stage = m.what; const pc = Math.round(m.p * 100); els.bar.style.width = pc + '%'; els.pct.textContent = AR(pc) + '٪'; if (els.status.className === 'status') els.status.textContent = STAGE[m.what] || ''; else { els.status.className = 'status'; els.status.textContent = STAGE[m.what] || ''; } }
+  else if (m.type === 'ready') { ready = true; stage = 'ready'; loadMs = m.ms; els.bar.parentElement.hidden = true; els.loader.classList.add('ok'); els.status.className = 'status'; els.status.textContent = 'المستمع جاهز ✓ اضغطي المايك وابدئي. صوتك ما يطلع من جوالك.'; els.mic.classList.remove('wait'); diag(); }
+  else if (m.type === 'error') { fail('خطأ (' + (m.where || '') + '): ' + m.msg); if (running) stop(); }
   else if (m.type === 'words') { words = m.words; shown = words.map(() => null); render(null); }
   else if (m.type === 'state') { lastState = m; if (m.ms) { tickMs.push(m.ms); if (tickMs.length > 200) tickMs.shift(); } render(m); if (m.final) finish(m); else if (m.done && running) stop(); }
 }
@@ -161,7 +177,7 @@ function render(st) {
     }
     if (!shown[i] || i >= ptr && !cur) { if (i > ptr) break; continue; }
     html += `<span class="w ${shown[i]}${i === fresh ? ' new' : ''}">${words[i].disp}</span> `;
-    if (words[i].last) html += `<span class="end">﴿${AR(words[i].ayah)}﴾</span> `;
+    if (words[i].last) html += words[i].ayah === 0 ? '<br>' : `<span class="end">﴿${AR(words[i].ayah)}﴾</span> `;
   }
   if (!html) html = '<span id="cur"></span>';
   els.page.innerHTML = html;
@@ -169,7 +185,7 @@ function render(st) {
   if (!st || !running) return;
   const m = marks[ptr];
   const wrongs = marks.reduce((a, x) => a + x[1].length, 0);
-  if (m && m[1].length) { els.live.textContent = 'مو هذي الكلمة. عيديها، أو اضغطي تلميح.'; els.live.className = 'bad'; if (wrongs > lastWrong && navigator.vibrate) navigator.vibrate(60); }
+  if (m && m[1].length) { els.live.textContent = `توقفنا هنا: سمعت «${m[1][m[1].length - 1]}» وهي مو الكلمة الصحيحة. عيديها، أو اضغطي تلميح.`; els.live.className = 'bad'; if (wrongs > lastWrong && navigator.vibrate) navigator.vibrate(60); }
   else if (m && m[2]) { els.live.textContent = 'خذي وقتك… وإذا تبين مساعدة اضغطي تلميح.'; els.live.className = 'gold'; els.hint.classList.add('pulse'); }
   else { els.live.textContent = ptr ? 'أسمعك… كملي' : 'أسمعك… ابدئي'; els.live.className = ''; els.hint.classList.remove('pulse'); }
   lastWrong = wrongs;
@@ -194,11 +210,15 @@ async function start() {
     node.onaudioprocess = (e) => send(new Float32Array(e.inputBuffer.getChannelData(0)));
     const mute = ctx.createGain(); mute.gain.value = 0; src.connect(node); node.connect(mute); mute.connect(ctx.destination);
   }
-  const sn = +els.surah.value; firstAyah = 1; lastWrong = 0; tickMs = [];
+  const sn = +els.surah.value; lastWrong = 0; tickMs = [];
+  // البسملة جزء من التسميع قبل كل سورة (الفاتحة بسملتها آيتها الأولى، والتوبة بدون بسملة)
+  const withBasmala = sn !== 1 && sn !== 9;
+  const ayahs = withBasmala ? [Q.surahs[0].a[0], ...Q.surahs[sn - 1].a] : Q.surahs[sn - 1].a;
+  firstAyah = withBasmala ? 0 : 1;
   running = true;
-  worker.postMessage({ type: 'start', ayahs: Q.surahs[sn - 1].a, firstAyah, sampleRate: ctx.sampleRate });
+  worker.postMessage({ type: 'start', ayahs, firstAyah, sampleRate: ctx.sampleRate });
   els.mic.classList.add('on'); $('micIcon').setAttribute('d', STOP); els.mic.setAttribute('aria-label', 'إنهاء التسميع');
-  els.hint.disabled = false; els.surah.disabled = true; els.setup.hidden = true;
+  els.hint.disabled = false; els.surah.disabled = true; els.setup.hidden = true; els.loader.hidden = true;
   els.live.textContent = 'أسمعك… ابدئي'; els.live.className = '';
   t0 = Date.now(); tickTimer = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); els.timer.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 500);
   try { wake = await navigator.wakeLock?.request('screen'); } catch {}
@@ -225,7 +245,7 @@ function finish(m) {
   const chip = (n, label) => `<div class="chip ${n ? 'nz' : 'z'}"><b>${AR(n)}</b><span>${label}</span></div>`;
   const notes = r.notes.map((n) => {
     const said = n.said && n.said.length ? ` — انسمع: <q>${n.said.join(' ')}</q>` : '';
-    return `<li><span class="k ${n.kind}">${KIND[n.kind]}</span>الآية ${AR(n.ayah)}: <q>${n.word}</q>${said}</li>`;
+    return `<li><span class="k ${n.kind}">${KIND[n.kind]}</span>${n.ayah === 0 ? 'البسملة' : 'الآية ' + AR(n.ayah)}: <q>${n.word}</q>${said}</li>`;
   }).join('');
   const left = r.words - r.reached;
   els.report.innerHTML = `
@@ -246,10 +266,10 @@ function finish(m) {
 }
 function diag() {
   const s = tickMs.slice().sort((a, b) => a - b);
-  els.diag.textContent = `v${V} · load ${loadMs}ms · tick ${s.length ? 'med ' + s[s.length >> 1] + 'ms max ' + s[s.length - 1] + 'ms' : '-'} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`;
+  els.diag.textContent = `v${V} · ${stage} · load ${loadMs}ms · tick ${s.length ? 'med ' + s[s.length >> 1] + 'ms max ' + s[s.length - 1] + 'ms' : '-'} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`;
 }
 
-els.mic.onclick = () => { if (!ready) return; running ? stop() : start(); };
+els.mic.onclick = () => { if (!ready) { els.loader.scrollIntoView({ block: 'center', behavior: 'smooth' }); els.loader.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.03)' }, { transform: 'scale(1)' }], 300); return; } running ? stop() : start(); };
 els.hint.onclick = () => { if (running) worker.postMessage({ type: 'hint' }); els.hint.classList.remove('pulse'); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) stop(); });
 init();

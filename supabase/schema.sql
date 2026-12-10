@@ -124,3 +124,14 @@ alter table public.dn_groups add column if not exists teacher_name text not null
 -- تلميحات أثناء التسميع (١٠ ديسمبر)
 alter table public.dn_submissions add column if not exists hints jsonb not null default '[]'::jsonb;
 alter table public.dn_submissions add column if not exists meta jsonb not null default '{}'::jsonb;
+
+-- رقم الجوال (١٠ ديسمبر): خاص بصاحبته فقط، والبوت يقرؤه بمفتاح الخدمة لربط تيليجرام
+create table if not exists public.dn_contacts (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  phone text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.dn_contacts enable row level security;
+drop policy if exists dn_contacts_self on public.dn_contacts;
+create policy dn_contacts_self on public.dn_contacts for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+grant select, insert, update on public.dn_contacts to authenticated;
