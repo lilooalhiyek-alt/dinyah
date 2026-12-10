@@ -15,6 +15,7 @@ const TYPES = ["تلاوة فقط", "حفظ بدون تجويد", "حفظ مع �
 const AR = (n: number | string) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[+d]);
 const range = (s: number, f: number, t: number) =>
   `سورة ${SURAHS[s - 1] ?? s}، ${f === t ? "الآية " + AR(f) : "الآيات " + AR(f) + " – " + AR(t)}`;
+const durTxt = (sec: number) => (sec < 60 ? `${AR(Math.max(1, Math.round(sec)))} ثانية` : `${AR(Math.round(sec / 60))} دقيقة`);
 const gradeWord = (s: number) => (s >= 90 ? "ممتاز" : s >= 80 ? "جيد جداً" : s >= 70 ? "جيد" : "يحتاج مراجعة");
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
 const openBtn = (text = "افتحي تطبيق مثاني") => ({ inline_keyboard: [[{ text, url: APP }]] });
@@ -144,7 +145,7 @@ async function onVoice(chat: number, prof: any, m: any, media: any) {
   if (t?.telegram_chat_id) {
     await tg("sendVoice", {
       chat_id: t.telegram_chat_id, voice: media.file_id, parse_mode: "HTML",
-      caption: `🎙️ تسميع من <b>${esc(prof.name)}</b> عبر تيليجرام\n${range(w.s, w.from, w.to)} · ${TYPES[type]}\nالمدة: ${AR(Math.round((media.duration ?? 0) / 60 * 10) / 10)} دقيقة`,
+      caption: `🎙️ تسميع من <b>${esc(prof.name)}</b> عبر تيليجرام\n${range(w.s, w.from, w.to)} · ${TYPES[type]}\nالمدة: ${durTxt(media.duration ?? 0)}`,
       reply_markup: openBtn("قيّميه في التطبيق"),
     }).then((r) => r.ok ? r : tg("forwardMessage", { chat_id: t.telegram_chat_id, from_chat_id: chat, message_id: m.message_id }));
   }
@@ -166,7 +167,7 @@ async function onSubmitted(id: string) {
     `📥 <b>${esc(p?.name)}</b> اعتمدت تسميعاً جديداً`,
     range(s.surah, s.from_ayah, s.to_ayah),
     `النوع: ${TYPES[s.type]}`,
-    meta.dur ? `المدة: ${AR(Math.max(1, Math.round(meta.dur / 60)))} دقيقة` : "",
+    meta.dur ? `المدة: ${durTxt(meta.dur)}` : "",
     meta.practice ? `تدرّبت قبله ${AR(meta.practice)} ${meta.practice === 1 ? "مرة" : "مرات"}` : "تدرّبت قبله: لا",
     `التلميحات: ${hints ? AR(hints) : "لا شيء"}`,
   ].filter(Boolean);
@@ -233,7 +234,7 @@ async function weekly() {
     const top = [...active].sort((a: any, b: any) => by.get(b.id)!.length - by.get(a.id)!.length).slice(0, 3);
     const L = [
       `📊 <b>ملخص الأسبوع — ${esc(g.name)}</b>`,
-      `سمّعت ${AR(active.length)} من ${AR(ms.length)} حافظة · ${AR(subs.length)} تسميعاً`,
+      `الحافظات اللاتي سمّعن: ${AR(active.length)} من ${AR(ms.length)}\nعدد التسميعات: ${AR(subs.length)}`,
       avg !== null ? `متوسط الدرجات: ${AR(avg)} (${gradeWord(avg)})` : "",
       pending ? `بانتظار تقييمكِ: ${AR(pending)}` : "لا تسميعات بانتظار التقييم ✅",
       top.length ? `الأكثر مداومة: ${top.map((p: any) => esc(p.name)).join("، ")}` : "",
