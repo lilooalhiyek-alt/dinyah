@@ -36,6 +36,18 @@ export function buildWords(ayahs, firstAyahNo = 1) {
   return words;
 }
 
+// كلمات جاهزة من التطبيق (بدون علامات الوقف): tokens = [نص الكلمة]. src = موضعها في القائمة الأصلية.
+export function buildFromTokens(tokens, ayahOf) {
+  const words = [];
+  tokens.forEach((tok, k) => {
+    const n = normWord(tok), ay = ayahOf ? ayahOf[k] : 0, p = words[words.length - 1];
+    if ((!n || n === 'ا' || n === 'ي') && p && p.ayah === ay) { p.norm += n; p.srcs.push(k); }
+    else if (n) words.push({ disp: tok, norm: n, ayah: ay, last: false, src: k, srcs: [k] });
+  });
+  words.forEach((w, i) => { w.last = i === words.length - 1 || words[i + 1].ayah !== w.ayah; });
+  return words;
+}
+
 // ---------- خصائص الصوت: 80 mel fbank بنفس وصفة Kaldi اللي تدرب عليها النموذج ----------
 const NFFT = 512, WIN = 400, SHIFT = 160, NBINS = 80;
 let _win = null, _banks = null, _cos = null, _sin = null, _rev = null;
@@ -212,9 +224,9 @@ export class Tracker {
     this.ptr++; this.replay = -1; this.lastProgress = h.t1; this.started = true;
     if (this.ptr >= this.N) this.done = true;
   }
-  hint(t) {
+  hint(t, st) { // st: hint (تلميح) أو man (تقديم يدوي بدون احتساب)
     if (this.done) return;
-    this._set(this.ptr, 'hint', t);
+    this._set(this.ptr, st || 'hint', t);
     this.ptr++; this.replay = -1; this.lastProgress = t; this.started = true;
     if (this.ptr >= this.N) this.done = true;
   }
@@ -226,7 +238,7 @@ export class Tracker {
     hints = hints || [];
     for (; k < list.length && !this.done; k++) {
       const h = list[k], next = list[k + 1];
-      while (hi < hints.length && hints[hi] <= h.t1 - 0.2) this.hint(hints[hi++]);
+      while (hi < hints.length && hints[hi].t <= h.t1 - 0.2) { this.hint(hints[hi].t, hints[hi].st); hi++; }
       if (this.done) break;
       const e = this.E(this.ptr), e2 = this.E(this.ptr + 1);
       const stable = h.old || h.stable || ctx.flush;
@@ -272,7 +284,7 @@ export class Tracker {
       }
       if (back >= 0) {
         this.replay = back + 1; this.lastProgress = h.t1;
-        if (this.marks[back].st !== 'hint' && this.ptr - back > 1) this.marks[this.ptr].rep = true;
+        if (this.marks[back].st !== 'hint' && this.marks[back].st !== 'man' && this.ptr - back > 1) this.marks[this.ptr].rep = true;
         continue;
       }
 
@@ -284,13 +296,13 @@ export class Tracker {
         this.started = true; this.lastProgress = h.t1;
       }
     }
-    while (hi < hints.length && !this.done) this.hint(hints[hi++]);
+    while (hi < hints.length && !this.done) { this.hint(hints[hi].t, hints[hi].st); hi++; }
     if (k >= list.length) this._gapCheck(ctx.now);
     return k;
   }
 
   report() {
-    const r = { words: this.N, reached: this.ptr, ok: 0, omit: 0, sub: 0, fixed: 0, hint: 0, hes: 0, rep: 0, notes: [] };
+    const r = { words: this.N, reached: this.ptr, ok: 0, man: 0, omit: 0, sub: 0, fixed: 0, hint: 0, hes: 0, rep: 0, notes: [] };
     this.marks.forEach((m, i) => {
       const w = this.words[i];
       if (m.st) r[m.st]++;
@@ -364,7 +376,7 @@ export class FollowSession {
       }
     }
   }
-  hint() { this.hints.push(this.now); this._replay(); }
+  hint(st, n) { for (let i = 0; i < (n || 1); i++) this.hints.push({ t: this.now, st: st || 'hint' }); this._replay(); }
   // آخر وقفة [بدايتها، نهايتها) بالعينات داخل المدى
   _lastPause(from, to) {
     const need = Math.round(this.pauseSec * SR / VF);
@@ -394,7 +406,7 @@ export class FollowSession {
     const cut = newAnchor / SR;
     const t = this.base0.clone();
     const list = t.carry.map((h) => ({ ...h, old: true })).concat(this.hyps.filter((h) => h.t1 <= cut + 0.05));
-    const hints = this.hints.filter((x) => x <= cut);
+    const hints = this.hints.filter((x) => x.t <= cut);
     const ctx = Object.assign({}, this.lastCtx || { lp: null }, { now: cut, flush: true });
     const used = t.process(list, hints, ctx);
     // الكلمات اللي ما انحسمت (تنتظر اللي بعدها) تنتقل مع اللقطة
@@ -405,7 +417,7 @@ export class FollowSession {
       if (wrongs !== wrongs0 || t.carry.length) return false;
     }
     this.base0 = t;
-    this.hints = this.hints.filter((x) => x > cut);
+    this.hints = this.hints.filter((x) => x.t > cut);
     this.hyps = this.hyps.filter((h) => h.t1 > cut + 0.05);
     this.seen = this.hyps; this.lastCtx = null;
     this.anchor = newAnchor;
