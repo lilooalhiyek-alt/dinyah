@@ -1,0 +1,5 @@
+KFGQPC Uthmanic Script HAFS (UthmanicHafs.otf), Version 0.09
+Copyright (c) 2010 King Fahd Glorious Quran Printing Complex (KFGQPC), AlMadinah AlMunawarah. http://fonts.qurancomplex.gov.sa
+The license embedded in the font grants, free of cost, the rights to Use, Copy and Distribute it,
+on condition that it is not sold, modified, altered, translated, reverse engineered or decompiled.
+The file is shipped here unmodified.

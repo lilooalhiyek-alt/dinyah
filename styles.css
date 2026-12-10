@@ -225,15 +225,16 @@ html.dark{
 .rf-top{display:flex;align-items:center;gap:10px;padding:calc(6px + env(safe-area-inset-top)) 12px 6px;border-bottom:1px solid var(--line);background:var(--card)}
 .rf-sura{font-family:"Amiri",serif;font-size:1.2rem;color:var(--pri);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rf-meta{font-size:.82rem;color:var(--muted);white-space:nowrap}
-.rf-page{flex:1;overflow:auto;padding:6px 12px 14px}
+.rf-page{flex:1;overflow:auto;padding:4px 6px 14px}
 .recfs .livenote{margin:0 12px 6px;font-size:.92rem;padding:6px 10px}
 .pill{display:inline-flex;align-items:center;gap:6px;background:var(--soft);border-radius:99px;padding:3px 11px;font-size:.85rem;font-variant-numeric:tabular-nums}
 .pill b{color:var(--pri)}
 .pill.rec i{width:9px;height:9px;border-radius:50%;background:var(--bad);animation:blink 1.2s infinite}
 .pill.rec span{direction:ltr;font-weight:700}
 @keyframes blink{50%{opacity:.25}}
-/* صفحة المصحف */
-.mp{font-family:"Amiri Quran","Amiri",serif;font-size:calc(var(--q) * 1.08);line-height:2.05;color:var(--ink);margin:0 auto;max-width:640px;user-select:none;-webkit-user-select:none}
+/* صفحة المصحف: خط مجمع الملك فهد (مجاني للاستخدام والتوزيع دون تعديل، fonts/LICENSE.txt) */
+@font-face{font-family:"KFGQPC Hafs";src:url(fonts/UthmanicHafs.otf) format("opentype");font-display:swap}
+.mp{font-family:"KFGQPC Hafs","Amiri Quran",serif;font-size:calc(var(--q) * 1.12);line-height:2;color:var(--ink);margin:0 auto;max-width:640px;user-select:none;-webkit-user-select:none}
 .ml{display:flex;align-items:baseline;white-space:nowrap;gap:.18em}
 .ml.j{justify-content:space-between}
 .ml.c,.ml.mb{justify-content:center;gap:.28em}
@@ -248,9 +249,8 @@ html.dark{
 .mp.flow .ml{display:inline;white-space:normal}
 .mp.flow .ml.mb,.mp.flow .mb{display:block;text-align:center}
 .mp.flow .sh{margin:.3em 0}
-/* رقم الآية: نجمة ثمانية بإطار ذهبي */
-.am{position:relative;display:inline-grid;place-items:center;width:1.7em;height:1.7em;margin-inline-start:.15em;font-family:"Amiri",serif;font-weight:700;font-size:.6em;line-height:1;color:var(--gold);vertical-align:.08em;letter-spacing:-.02em}
-.am::before{content:"";position:absolute;inset:0;background:var(--gold);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.5'%3E%3Crect x='8' y='8' width='24' height='24' rx='2'/%3E%3Crect x='8' y='8' width='24' height='24' rx='2' transform='rotate(45 20 20)'/%3E%3Ccircle cx='20' cy='20' r='10.5'/%3E%3C/g%3E%3Cg fill='%23000'%3E%3Ccircle cx='20' cy='2.6' r='1.4'/%3E%3Ccircle cx='20' cy='37.4' r='1.4'/%3E%3Ccircle cx='2.6' cy='20' r='1.4'/%3E%3Ccircle cx='37.4' cy='20' r='1.4'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.5'%3E%3Crect x='8' y='8' width='24' height='24' rx='2'/%3E%3Crect x='8' y='8' width='24' height='24' rx='2' transform='rotate(45 20 20)'/%3E%3Ccircle cx='20' cy='20' r='10.5'/%3E%3C/g%3E%3Cg fill='%23000'%3E%3Ccircle cx='20' cy='2.6' r='1.4'/%3E%3Ccircle cx='20' cy='37.4' r='1.4'/%3E%3Ccircle cx='2.6' cy='20' r='1.4'/%3E%3Ccircle cx='37.4' cy='20' r='1.4'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+/* رقم الآية: دائرة خط المصحف نفسه */
+.am{font-family:"KFGQPC Hafs",serif;font-size:1.12em;line-height:1;color:var(--gold);margin-inline-start:.08em}
 /* ترويسة السورة: شريط بزخرفة هندسية وخرطوشة للاسم */
 .sh{position:relative;display:flex;justify-content:center;align-items:center;height:2.05em;margin:.35em 0 .15em;border-block:3px double var(--gold);border-radius:4px;overflow:hidden}
 .sh::before{content:"";position:absolute;inset:3px 0;background:var(--gold);opacity:.32;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.2'%3E%3Cpath d='M12 1 23 12 12 23 1 12Z'/%3E%3Cpath d='M12 7 17 12 12 17 7 12Z'/%3E%3C/g%3E%3C/svg%3E") 0 50%/.9em .9em repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.2'%3E%3Cpath d='M12 1 23 12 12 23 1 12Z'/%3E%3Cpath d='M12 7 17 12 12 17 7 12Z'/%3E%3C/g%3E%3C/svg%3E") 0 50%/.9em .9em repeat-x}
