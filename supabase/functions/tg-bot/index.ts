@@ -41,7 +41,7 @@ async function db(path: string, method = "GET", body?: unknown, prefer = "return
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const t = await r.text();
-  if (!r.ok) throw new Error(`db ${path} ${r.status} ${t}`);
+  if (!r.ok) throw new Error(`db ${path.split("?")[0]} ${r.status} ${t.slice(0, 200)}`);
   return t ? JSON.parse(t) : null;
 }
 const one = async (path: string) => (await db(path))?.[0] ?? null;
@@ -283,6 +283,7 @@ Deno.serve(async (req) => {
         fd.append("p", new Blob([await (await fetch(b.url)).arrayBuffer()], { type: "image/png" }), "p.png");
         res = await (await fetch(`${TG}/setMyProfilePhoto`, { method: "POST", body: fd })).json();
       }
+      else if (b.job === "update") { await onUpdate(b.update); } // اختبار
       else if (b.job === "call") res = await tg(b.method, b.params ?? {}); // إعداد البوت من لوحة التحكم
       return Response.json(res, { headers: CORS });
     }
