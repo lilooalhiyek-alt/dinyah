@@ -48,7 +48,8 @@ select{width:100%;min-height:56px;border:1.5px solid var(--line);border-radius:1
 @keyframes blink{50%{opacity:.25}}
 @keyframes shake{25%{transform:translateX(5px)}75%{transform:translateX(-5px)}}
 .placeholder{color:var(--muted);font-family:"IBM Plex Sans Arabic",sans-serif;font-size:1rem;line-height:1.8}
-#live{text-align:center;color:var(--muted);font-size:.95rem;min-height:1.7em;margin:0 0 8px}
+#live{text-align:center;color:var(--muted);font-size:1rem;min-height:1.7em;margin:0 0 8px}
+#live.bad{background:#FBE9E7;border-radius:12px;padding:8px 10px}
 #live.bad{color:var(--bad);font-weight:600}
 #live.gold{color:var(--gold);font-weight:600}
 
@@ -105,7 +106,7 @@ ul.notes q{font-family:"Amiri Quran",serif;font-size:1.25rem;quotes:"«" "»"}
   <section class="card loader" id="loader" aria-live="polite">
     <p class="pct" id="pct">٠٪</p>
     <div class="bar" id="bar"><i></i></div>
-    <p class="status" id="status">جاري تجهيز المستمع… تحميل مرة وحدة (حوالي ٢٠ ميجا)، وبعدها يفتح على طول.</p>
+    <p class="status" id="status">جاري تجهيز المستمع… تحميل مرة وحدة (حوالي ٣٥ ميجا، الأفضل واي فاي)، وبعدها يفتح على طول.</p>
   </section>
 
   <div class="ctl" id="ctl">
@@ -119,7 +120,7 @@ ul.notes q{font-family:"Amiri Quran",serif;font-size:1.25rem;quotes:"«" "»"}
 </main>
 
 <script type="module">
-const V = '3';
+const V = '4';
 const $ = (id) => document.getElementById(id);
 const els = { loader: $('loader'), pct: $('pct'), surah: $('surah'), status: $('status'), bar: $('bar').firstElementChild, page: $('page'), live: $('live'), mic: $('mic'), hint: $('hint'), timer: $('timer'), report: $('report'), diag: $('diag'), setup: $('setup') };
 const AR = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -184,7 +185,7 @@ function render(st) {
   if (!st || !running) return;
   const m = marks[ptr];
   const wrongs = marks.reduce((a, x) => a + x[1].length, 0);
-  if (m && m[1].length) { els.live.textContent = 'مو هذي الكلمة. عيديها، أو اضغطي تلميح.'; els.live.className = 'bad'; if (wrongs > lastWrong && navigator.vibrate) navigator.vibrate(60); }
+  if (m && m[1].length) { els.live.textContent = `توقفنا هنا: سمعت «${m[1][m[1].length - 1]}» وهي مو الكلمة الصحيحة. عيديها، أو اضغطي تلميح.`; els.live.className = 'bad'; if (wrongs > lastWrong && navigator.vibrate) navigator.vibrate(60); }
   else if (m && m[2]) { els.live.textContent = 'خذي وقتك… وإذا تبين مساعدة اضغطي تلميح.'; els.live.className = 'gold'; els.hint.classList.add('pulse'); }
   else { els.live.textContent = ptr ? 'أسمعك… كملي' : 'أسمعك… ابدئي'; els.live.className = ''; els.hint.classList.remove('pulse'); }
   lastWrong = wrongs;
