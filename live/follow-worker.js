@@ -51,7 +51,7 @@ onmessage = async (ev) => {
       await infer(new Float32Array(100 * 80), 100);
       postMessage({ type: 'ready', ms: Date.now() - t0 });
     } else if (m.type === 'start') {
-      const words = buildWords(m.ayahs, m.firstAyah || 1);
+      const words = buildWords(m.ayahs, m.firstAyah == null ? 1 : m.firstAyah);
       sess = new FollowSession(words, infer);
       rs = new Resampler(m.sampleRate);
       postMessage({ type: 'words', words: words.map((w) => ({ disp: w.disp, ayah: w.ayah, last: w.last })) });

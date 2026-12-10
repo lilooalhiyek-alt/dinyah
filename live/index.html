@@ -97,7 +97,7 @@ ul.notes q{font-family:"Amiri Quran",serif;font-size:1.25rem;quotes:"«" "»"}
 
   <section class="card" id="stage">
     <p id="live"></p>
-    <div id="page"><p class="placeholder">اضغطي زر المايك وابدئي التسميع من حفظك.<br>الآيات بتنكتب قدامك كلمة كلمة وأنتِ تقرين.</p></div>
+    <div id="page"><p class="placeholder">اضغطي زر المايك وابدئي بالبسملة ثم السورة من حفظك.<br>الآيات بتنكتب قدامك كلمة كلمة وأنتِ تقرين.</p></div>
   </section>
 
   <section class="card" id="report" hidden></section>
@@ -119,7 +119,7 @@ ul.notes q{font-family:"Amiri Quran",serif;font-size:1.25rem;quotes:"«" "»"}
 </main>
 
 <script type="module">
-const V = '2';
+const V = '3';
 const $ = (id) => document.getElementById(id);
 const els = { loader: $('loader'), pct: $('pct'), surah: $('surah'), status: $('status'), bar: $('bar').firstElementChild, page: $('page'), live: $('live'), mic: $('mic'), hint: $('hint'), timer: $('timer'), report: $('report'), diag: $('diag'), setup: $('setup') };
 const AR = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -176,7 +176,7 @@ function render(st) {
     }
     if (!shown[i] || i >= ptr && !cur) { if (i > ptr) break; continue; }
     html += `<span class="w ${shown[i]}${i === fresh ? ' new' : ''}">${words[i].disp}</span> `;
-    if (words[i].last) html += `<span class="end">﴿${AR(words[i].ayah)}﴾</span> `;
+    if (words[i].last) html += words[i].ayah === 0 ? '<br>' : `<span class="end">﴿${AR(words[i].ayah)}﴾</span> `;
   }
   if (!html) html = '<span id="cur"></span>';
   els.page.innerHTML = html;
@@ -209,9 +209,13 @@ async function start() {
     node.onaudioprocess = (e) => send(new Float32Array(e.inputBuffer.getChannelData(0)));
     const mute = ctx.createGain(); mute.gain.value = 0; src.connect(node); node.connect(mute); mute.connect(ctx.destination);
   }
-  const sn = +els.surah.value; firstAyah = 1; lastWrong = 0; tickMs = [];
+  const sn = +els.surah.value; lastWrong = 0; tickMs = [];
+  // البسملة جزء من التسميع قبل كل سورة (الفاتحة بسملتها آيتها الأولى، والتوبة بدون بسملة)
+  const withBasmala = sn !== 1 && sn !== 9;
+  const ayahs = withBasmala ? [Q.surahs[0].a[0], ...Q.surahs[sn - 1].a] : Q.surahs[sn - 1].a;
+  firstAyah = withBasmala ? 0 : 1;
   running = true;
-  worker.postMessage({ type: 'start', ayahs: Q.surahs[sn - 1].a, firstAyah, sampleRate: ctx.sampleRate });
+  worker.postMessage({ type: 'start', ayahs, firstAyah, sampleRate: ctx.sampleRate });
   els.mic.classList.add('on'); $('micIcon').setAttribute('d', STOP); els.mic.setAttribute('aria-label', 'إنهاء التسميع');
   els.hint.disabled = false; els.surah.disabled = true; els.setup.hidden = true; els.loader.hidden = true;
   els.live.textContent = 'أسمعك… ابدئي'; els.live.className = '';
@@ -240,7 +244,7 @@ function finish(m) {
   const chip = (n, label) => `<div class="chip ${n ? 'nz' : 'z'}"><b>${AR(n)}</b><span>${label}</span></div>`;
   const notes = r.notes.map((n) => {
     const said = n.said && n.said.length ? ` — انسمع: <q>${n.said.join(' ')}</q>` : '';
-    return `<li><span class="k ${n.kind}">${KIND[n.kind]}</span>الآية ${AR(n.ayah)}: <q>${n.word}</q>${said}</li>`;
+    return `<li><span class="k ${n.kind}">${KIND[n.kind]}</span>${n.ayah === 0 ? 'البسملة' : 'الآية ' + AR(n.ayah)}: <q>${n.word}</q>${said}</li>`;
   }).join('');
   const left = r.words - r.reached;
   els.report.innerHTML = `
