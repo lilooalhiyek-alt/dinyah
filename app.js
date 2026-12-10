@@ -196,7 +196,11 @@ function loadTajweed() {
   return tjLoading;
 }
 const sura = (n) => Q.surahs[n - 1];
-const ayahText = (s, a) => sura(s).a[a - 1];
+/* البسملة جزء من التسميع في أول كل سورة (عدا الفاتحة التي هي آيتها الأولى، والتوبة). تُرقَّم داخلياً آية 0 */
+const BASMALA = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِیمِ';
+const hasBasmala = (s) => s !== 1 && s !== 9;
+const firstA = (s, from) => (from === 1 && hasBasmala(s) ? 0 : from);
+const ayahText = (s, a) => (a === 0 ? BASMALA : sura(s).a[a - 1]);
 const ayahPage = (s, a) => sura(s).p[a - 1];
 
 /* أحكام التجويد */
@@ -457,7 +461,7 @@ function renderMushaf() {
     if (s !== cur) {
       if (cur) html += '</div>';
       cur = s;
-      if (a === 1) html += `<div class="shead">سورة ${esc(sura(s).name)} · ${sura(s).mk ? 'مكية' : 'مدنية'} · ${AR(sura(s).a.length)} آية</div>` + (s !== 1 && s !== 9 ? '<div class="basmala">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِیمِ</div>' : '');
+      if (a === 1) html += `<div class="shead">سورة ${esc(sura(s).name)} · ${sura(s).mk ? 'مكية' : 'مدنية'} · ${AR(sura(s).a.length)} آية</div>` + (hasBasmala(s) ? (() => { const bk = `${s}:0`, bo = peek.has(bk), bh = st.mode !== 'show' && !bo; return `<div class="basmala"><span class="ayah ${bh ? 'hid' : ''} ${bo && st.mode !== 'show' ? 'peek' : ''}" data-act="ayah" data-k="${bk}">${ayahInner(s, 0, st.mode, bo)}</span></div>`; })() : '');
       html += `<div class="ayat ${st.lines ? 'lines flow' : ''}">`;
     }
     const k = `${s}:${a}`, open = peek.has(k), hidden = st.mode !== 'show' && !open;
@@ -589,18 +593,18 @@ let rc = { type: 2, s: null, from: null, to: null, state: 'idle', blob: null, ur
 /* كلمات المقطع كقائمة واحدة: {a, i, w} بدون علامات الوقف */
 function rangeWords(s, from, to) {
   const out = [];
-  for (let a = from; a <= to; a++) ayahText(s, a).split(' ').forEach((w, i) => { if (!isMark(w)) out.push({ a, i, w }); });
+  for (let a = firstA(s, from); a <= to; a++) ayahText(s, a).split(' ').forEach((w, i) => { if (!isMark(w)) out.push({ a, i, w }); });
   return out;
 }
 /* لوحة الآيات أثناء التسميع: تنكشف أول بأول، والمخفي نقاط */
 function recitePanel(done) {
   const ws = rangeWords(rc.s, rc.from, rc.to), hk = new Set(rc.hints.map((h) => h.k));
-  if (rc.type === 0) return `<div class="ayahbig rv">${ws.map((x, j) => esc(x.w) + (ws[j + 1]?.a !== x.a ? ` <span class="anum">${AR(x.a)}</span>` : '')).join(' ')}</div>`;
+  if (rc.type === 0) return `<div class="ayahbig rv">${ws.map((x, j) => esc(x.w) + (ws[j + 1]?.a !== x.a ? (x.a ? ` <span class="anum">${AR(x.a)}</span>` : '<br>') : '')).join(' ')}</div>`;
   let html = '';
   ws.forEach((x, j) => {
     const k = `${rc.s}:${x.a}:${x.i}`, shown = done || j < rc.pos;
     html += shown ? `<span class="w ${hk.has(k) ? 'hint' : ''}">${esc(x.w)}</span>` : '<span class="hid" aria-hidden="true">•••</span>';
-    if (ws[j + 1]?.a !== x.a) html += ` <span class="anum">${AR(x.a)}</span>`;
+    if (ws[j + 1]?.a !== x.a) html += x.a ? ` <span class="anum">${AR(x.a)}</span>` : '<br>';
     html += ' ';
   });
   return `<div class="ayahbig rv" id="rv">${html}</div>`;
@@ -820,7 +824,7 @@ function report(userId) {
   const topCats = Object.entries(cats).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const weakAyat = Object.entries(weak).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k.split(':').map(Number));
   const plan = [];
-  if (weakAyat.length) plan.push(`كرري ${weakAyat.map(([s, a]) => `${sura(s).name} ${AR(a)}`).join('، ')} ثلاث مرات قبل النوم لمدة ٣ أيام، ثم سمّعيها موصولةً بالآية التي قبلها.`);
+  if (weakAyat.length) plan.push(`كرري ${weakAyat.map(([s, a]) => `${sura(s).name} ${a ? AR(a) : '(البسملة)'}`).join('، ')} ثلاث مرات قبل النوم لمدة ٣ أيام، ثم سمّعيها موصولةً بالآية التي قبلها.`);
   if (cats.mutash) plan.push('اكتبي المواضع المتشابهة التي تخلطين بينها متجاورةً، وقارني الفرق قبل كل تسميع.');
   if ((cats.madd || 0) + (cats.ghunna || 0) + (cats.tafkhim || 0) + (cats.makharij || 0) > 0) plan.push('راجعي بطاقة التجويد لآيات الورد قبل التسميع القادم.');
   if (cats.hes) plan.push('اقرئي الورد بصوت مسموع مرتين يومياً حتى تتقنيه دون توقف.');
@@ -832,7 +836,7 @@ function reportCard(r, title) {
   return `<section class="card"><div class="row between"><h3 style="margin:0">${esc(title)}</h3><span class="badge">آخر ٧ أيام</span></div>
     <div class="grid3" style="margin:12px 0"><div class="stat"><b>${r.avg == null ? '—' : AR(r.avg) + '٪'}</b><span>إتقان</span></div><div class="stat"><b>${AR(r.days)} / ٧</b><span>أيام تسميع</span></div><div class="stat"><b>${AR(r.topCats.reduce((t, [, n]) => t + n, 0))}</b><span>ملاحظة</span></div></div>
     ${r.topCats.length ? `<p class="small"><b>أكثر الملاحظات:</b> ${r.topCats.map(([c, n]) => `${CATS[c][0]} (${AR(n)})`).join('، ')}</p>` : ''}
-    ${r.weakAyat.length ? `<p class="small"><b>مواضع تحتاج إلى تثبيت:</b> ${r.weakAyat.map(([s, a]) => `${esc(sura(s).name)} ${AR(a)}`).join('، ')}</p>` : ''}
+    ${r.weakAyat.length ? `<p class="small"><b>مواضع تحتاج إلى تثبيت:</b> ${r.weakAyat.map(([s, a]) => `${esc(sura(s).name)} ${a ? AR(a) : '(البسملة)'}`).join('، ')}</p>` : ''}
     ${r.plan.length ? `<p class="small"><b>خطة المراجعة:</b> ${r.plan.map(esc).join(' ')}</p>` : `<p class="small muted">${AR(r.count - r.graded)} تسميع بانتظار التقييم.</p>`}</section>`;
 }
 
@@ -858,9 +862,9 @@ function scoreOf(x) {
 function drawGrade(x, ro) {
   const T = TYPES[x.type], hints = x.hints || [], hk = new Set(hints.map((h) => h.k));
   let ayat = '';
-  for (let a = x.from; a <= x.to; a++) {
+  for (let a = firstA(x.s, x.from); a <= x.to; a++) {
     const words = ayahText(x.s, a).split(' ');
-    ayat += words.map((w, i) => { const k = `${x.s}:${a}:${i}`; return isMark(w) ? esc(w) : `<span class="w ${ro ? '' : 'tap'} ${gr.words.has(k) ? 'err' : ''} ${hk.has(k) ? 'hint' : ''}" ${ro ? '' : `data-act="word" data-k="${k}"`}>${esc(w)}</span>`; }).join(' ') + ` <span class="anum">${AR(a)}</span> `;
+    ayat += words.map((w, i) => { const k = `${x.s}:${a}:${i}`; return isMark(w) ? esc(w) : `<span class="w ${ro ? '' : 'tap'} ${gr.words.has(k) ? 'err' : ''} ${hk.has(k) ? 'hint' : ''}" ${ro ? '' : `data-act="word" data-k="${k}"`}>${esc(w)}</span>`; }).join(' ') + (a ? ` <span class="anum">${AR(a)}</span> ` : '<br>');
   }
   let rules = '';
   if (T.rules) {
@@ -991,12 +995,12 @@ const ACT = {
   lines: () => { S.settings.lines = !S.settings.lines; save(); renderMushaf(); },
   ayah: (el) => {
     const k = el.dataset.k, [s, a] = k.split(':').map(Number);
-    if (S.settings.mode === 'show') { openAyah(s, a); return; }
+    if (S.settings.mode === 'show') { if (a) openAyah(s, a); return; }
     peek.has(k) ? peek.delete(k) : peek.add(k);
     if (!S.act[ymd()]) touchDay();
     const sp = $(`.ayah[data-k="${k}"]`), open = peek.has(k);
     sp.classList.toggle('hid', !open); sp.classList.toggle('peek', open);
-    sp.innerHTML = `${ayahInner(s, a, S.settings.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button>`;
+    sp.innerHTML = a === 0 ? ayahInner(s, 0, S.settings.mode, open) : `${ayahInner(s, a, S.settings.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button>`;
   },
   card: (el) => { const [s, a] = el.dataset.k.split(':').map(Number); openAyah(s, a); },
   index: () => openIndex(),
