@@ -304,9 +304,10 @@ async function loadTafsir(id) {
 function applyLook() {
   const st = S.settings;
   document.documentElement.classList.toggle('hc', !!st.hc);
+  document.documentElement.classList.toggle('dark', !!st.dark && !st.hc);
   document.documentElement.style.setProperty('--q', QS[st.size] + 'px');
   document.documentElement.style.setProperty('--ui', UIS[st.size] + 'px');
-  const m = $('meta[name="theme-color"]'); if (m) m.content = st.hc ? '#000000' : '#0F5C50';
+  const m = $('meta[name="theme-color"]'); if (m) m.content = st.hc ? '#000000' : st.dark ? '#0C1714' : '#0F5C50';
 }
 
 /* ---------- الحلقة والورد ---------- */
@@ -628,20 +629,102 @@ function rangeWords(s, from, to) {
   for (let a = firstA(s, from); a <= to; a++) ayahText(s, a).split(' ').forEach((w, i) => { if (!isMark(w)) out.push({ a, i, w }); });
   return out;
 }
-/* لوحة الآيات أثناء التسميع: تنكشف أول بأول، والمخفي نقاط */
-function recitePanel(done) {
-  const ws = rangeWords(rc.s, rc.from, rc.to), hk = new Set(rc.hints.map((h) => h.k));
-  if (rc.type === 0) return `<div class="ayahbig rv">${ws.map((x, j) => esc(x.w) + (ws[j + 1]?.a !== x.a ? (x.a ? ` <span class="anum">${AR(x.a)}</span>` : '<br>') : '')).join(' ')}</div>`;
-  let html = '';
-  ws.forEach((x, j) => {
-    const k = `${rc.s}:${x.a}:${x.i}`, shown = done || j < rc.pos;
-    const am = rc.marks?.[j] || '';
-    html += shown ? `<span class="w ${hk.has(k) ? 'hint' : am}${!done && j === rc.pos - 1 ? ' now' : ''}">${esc(x.w)}</span>` : rc.peek && !done ? `<span class="w peek">${esc(x.w)}</span>` : `<span class="hid" aria-hidden="true" style="width:${Math.max(1.4, [...x.w.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')].length * 0.42).toFixed(2)}em"></span>`;
-    if (ws[j + 1]?.a !== x.a) html += x.a ? ` <span class="anum">${AR(x.a)}</span>` : '<br>';
-    html += ' ';
-  });
-  return `<div class="ayahbig rv" id="rv">${html}</div>`;
+/* لوحة الآيات أثناء التسميع: صفحة مصحف مدني بأسطرها الحقيقية (data/lines.json)، والمخفي مكانه محفوظ بعرض الكلمة نفسها */
+let LINES = null, linesP = null;
+function loadLines() {
+  if (LINES || linesP) return linesP;
+  return (linesP = fetch('data/lines.json').then((r) => r.json()).then((d) => { LINES = d; if (rc.state === 'rec' || rc.state === 'review') renderRecite(); }).catch(() => { linesP = null; }));
 }
+/* كلمات المصحف بالتتابع من موضع: {s, a, i, w, mk (علامات الوقف بعدها), end (آخر كلمة في الآية)} */
+function* quranWords(s, a, skip) {
+  for (; s <= 114; s++, a = 1) {
+    const n = sura(s).a.length;
+    for (; a <= n; a++) {
+      const parts = ayahText(s, a).split(' '), idx = [];
+      parts.forEach((w, i) => { if (!isMark(w)) idx.push(i); });
+      for (let k = skip; k < idx.length; k++) {
+        const i = idx[k]; let mk = '';
+        for (let m = i + 1; m < parts.length && isMark(parts[m]); m++) mk += ' ' + parts[m];
+        yield { s, a, i, w: parts[i], mk, end: k === idx.length - 1 };
+      }
+      skip = 0;
+    }
+  }
+}
+/* أسطر الصفحات التي يقع فيها المقطع، مقصوصة من أول سطر فيه إلى آخر سطر */
+function recLines() {
+  if (!LINES) return null;
+  const s = rc.s, from = Math.max(1, rc.from), to = rc.to, p0 = ayahPage(s, from), p1 = ayahPage(s, to), all = [];
+  for (let p = p0; p <= p1; p++) {
+    const P = LINES[p]; if (!P) return null;
+    const it = quranWords(...P.f), pl = [];
+    P.l.forEach((L) => {
+      if (typeof L === 'number') { const items = []; for (let n = 0; n < L; n++) { const x = it.next().value; if (x) items.push(x); } pl.push({ t: 'w', items, p }); }
+      else pl.push(L === 'b' ? { t: 'b', p } : { t: 'h', s: +L.slice(1), p });
+    });
+    /* سطر البسملة يتبع سورة السطر الذي بعده */
+    pl.forEach((l, k) => { if (l.t === 'b') l.s = pl.slice(k + 1).find((x) => x.t === 'w')?.items[0]?.s ?? s; });
+    all.push(...pl);
+  }
+  const inR = (l) => (l.t === 'w' ? l.items.some((x) => x.s === s && x.a >= from && x.a <= to) : l.s === s && from === 1);
+  const a = all.findIndex(inR), b = all.length - 1 - [...all].reverse().findIndex(inR);
+  if (a < 0) return null;
+  const out = all.slice(a, b + 1);
+  /* ترويسة السورة قد تقع آخر الصفحة السابقة */
+  if (from === 1 && out[0].t !== 'h') out.unshift({ t: 'h', s, p: out[0].p });
+  return out;
+}
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.6 4.1 4.8-.9-.9 4.8 4.1 2.6-4.1 2.6.9 4.8-4.8-.9L12 22.5l-2.6-4.1-4.8.9.9-4.8L1.4 12l4.1-2.6-.9-4.8 4.8.9z"/><circle cx="12" cy="12" r="4.2"/></svg>';
+function recitePanel(done) {
+  const ws = rangeWords(rc.s, rc.from, rc.to), hk = new Set(rc.hints.map((h) => h.k)), all = rc.type === 0;
+  const J = new Map(ws.map((x, j) => [`${x.a}:${x.i}`, j]));
+  const word = (x, j) => {
+    const txt = esc(x.w) + (x.mk ? `<span class="wm">${esc(x.mk)}</span>` : '');
+    if (j == null) return `<span class="ctx">${txt}</span>`;
+    const k = `${rc.s}:${x.a}:${x.i}`;
+    if (all || done || j < rc.pos) return `<span class="w ${hk.has(k) ? 'hint' : rc.marks?.[j] || ''}${!done && !all && j === rc.pos - 1 ? ' now' : ''}">${txt}</span>`;
+    return rc.peek && !done ? `<span class="w peek">${txt}</span>` : `<span class="hw" aria-hidden="true">${txt}</span>`;
+  };
+  const med = (a) => `<span class="am">${AR(a)}</span>`;
+  const lines = recLines();
+  if (!lines) {
+    /* احتياط قبل تحميل ترتيب الأسطر: نص منساب */
+    let html = '';
+    ws.forEach((x, j) => { html += (x.a === 0 && x.i === 0 ? '<div class="mb">' : '') + word({ ...x, mk: '' }, j) + (ws[j + 1]?.a !== x.a ? (x.a ? ' ' + med(x.a) : '</div>') : '') + ' '; });
+    return `<div class="mp flow" id="rv">${html}</div>`;
+  }
+  let html = '', lastP = lines[0].p;
+  lines.forEach((l) => {
+    if (l.p !== lastP) { html += `<div class="pgsep"><span>${AR(lastP)}</span></div>`; lastP = l.p; }
+    if (l.t === 'h') html += `<div class="sh"><span>${STAR}<b>سورة ${esc(sura(l.s).name)}</b>${STAR}</span></div>`;
+    else if (l.t === 'b') {
+      const bw = ws.filter((x) => x.a === 0);
+      html += `<div class="ml mb">${bw.length ? bw.map((x) => word(x, J.get(`0:${x.i}`))).join(' ') : `<span class="ctx">${esc(BASMALA)}</span>`}</div>`;
+    } else {
+      const last = l.items[l.items.length - 1], c = l.p <= 2 || (last.end && last.a === sura(last.s).a.length);
+      html += `<div class="ml ${c ? 'c' : 'j'}">${l.items.map((x) => {
+        const j = x.s === rc.s ? J.get(`${x.a}:${x.i}`) : undefined;
+        return x.end ? `<span class="g">${word(x, j)}${med(x.a)}</span>` : word(x, j);
+      }).join(' ')}</div>`;
+    }
+  });
+  const f = rc.fit || {};
+  return `<div class="mp${f.flow ? ' flow' : ''}" id="rv"${f.fs ? ` style="font-size:${f.fs}px"` : ''}>${html}<div class="pgsep end"><span>${AR(lastP)}</span></div></div>`;
+}
+/* نصغّر الخط حتى يتسع أطول سطر لعرض الشاشة؛ ومع الخط الكبير جداً نترك الآيات تنساب بدل التصغير */
+function fitPanel() {
+  const pg = $('#rv'); if (!pg || !LINES) return;
+  pg.classList.remove('flow'); pg.style.fontSize = '';
+  const base = parseFloat(getComputedStyle(pg).fontSize), ls = [...pg.querySelectorAll('.ml.j,.ml.c')];
+  const ratio = () => ls.reduce((r, l) => (l.scrollWidth > l.clientWidth ? Math.min(r, l.clientWidth / l.scrollWidth) : r), 1);
+  let fs = base;
+  for (let k = 0; k < 6; k++) { const r = ratio(); if (r >= 1) break; fs = Math.min(fs - 0.5, fs * r * 0.98); pg.style.fontSize = fs + 'px'; }
+  const flow = S.settings.size >= 2 ? fs < base * 0.9 : fs < 17;
+  fs = Math.round(fs * 10) / 10; rc.fit = flow ? { flow: true } : fs < base ? { fs } : {};
+  if (flow) { pg.classList.add('flow'); pg.style.fontSize = ''; }
+}
+document.fonts?.addEventListener?.('loadingdone', () => { if (rc.state === 'rec' || rc.state === 'review') fitPanel(); });
+window.addEventListener('resize', () => { if (rc.state === 'rec' || rc.state === 'review') fitPanel(); });
 let recorder = null, recStream = null, recTimer = null;
 
 /* ---------- المتابعة التلقائية: مستمع يعمل على جهاز الحافظة نفسه (live/) ويكشف الكلمات وهي تقرأ ---------- */
@@ -737,7 +820,7 @@ function onFollow(m) {
   rc.marks = rc.marks || [];
   m.marks.forEach((x, i) => { const c = MARK_CLS[x[0]]; if (c) rc.marks[Follow.tok(i, ws.length)] = c; });
   if (pos > rc.pos) { rc.pos = pos; refreshPanel(); }
-  const en = $('#errN'); if (en) en.textContent = AR(errCount());
+  const en = $('#errN'); if (en) en.textContent = nb(errCount());
   const cur = m.marks[m.ptr], note = $('#liveNote');
   Follow.lvl = Math.max(Follow.lvl, m.level || 0);
   if (note) {
@@ -782,23 +865,25 @@ function renderRecite() {
     /* شاشة التسجيل بكامل الصفحة: الآيات كصفحة مصحف، والأدوات في شريط سفلي، وزر الإنهاء يمين الأسفل */
     const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
     const EYE = rc.peek ? '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
+    const pg0 = ayahPage(rc.s, Math.max(1, rc.from)), jz = sura(rc.s).j[Math.max(1, rc.from) - 1];
+    const MOON = '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>';
     recBox = `<div class="recfs" role="dialog" aria-modal="true" aria-label="التسميع">
-      <div class="rf-top"><b>سورة ${esc(sur.name)}</b><span class="small muted">${rc.from === rc.to ? 'الآية ' + AR(rc.from) : 'الآيات ' + AR(rc.from) + ' – ' + AR(rc.to)} · ${T.l}</span></div>
+      <div class="rf-top">
+        <b class="rf-sura">${esc(sur.name)}</b>
+        <span class="pill rec"><i></i><span id="timer">0:00</span></span>
+        <span class="rf-meta">ص ${AR(pg0)} · ج ${AR(jz)}</span>
+        <button class="rbtn sm" data-act="dark" aria-label="الوضع الليلي" aria-pressed="${!!S.settings.dark}">${ic(MOON)}</button>
+      </div>
       <div class="rf-page">${recitePanel(false)}</div>
       ${rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
       <div class="rf-bar">
-        <button class="rf-stop" data-act="recStop" aria-label="إنهاء التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/></svg></button>
-        <div class="rf-left">
-          <div class="rf-stats">
-            <span class="pill rec"><i></i><span id="timer">0:00</span></span>
-            ${rc.type === 0 ? '' : `<span class="pill" title="التلميحات">تلميح <b id="hintN">${AR(rc.hints.length)}</b></span><span class="pill" title="ملاحظات المتابعة">ملاحظات <b id="errN">${AR(errCount())}</b></span>`}
-          </div>
-          ${rc.type === 0 ? '<p class="small muted" style="margin:6px 0 0">اقرئي من الآيات أمامكِ، واضغطي الزر عند الانتهاء.</p>' : `<div class="rf-tools">
-            <button class="tool ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}">${ic(EYE)}<span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></button>
-            <button class="tool" data-act="hint">${ic('<path d="M15 6l-6 6 6 6"/>')}<span>تلميح</span></button>
-            <button class="tool" data-act="ayahDone">${ic('<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>')}<span>الآية</span></button>
-          </div>`}
-        </div>
+        <div class="rf-mic"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path class="st" d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>إنهاء</span></div>
+        ${rc.type === 0 ? '<p class="small muted rf-hintx">اقرئي من الآيات أمامكِ، واضغطي الزر عند الانتهاء.</p>' : `<div class="rf-tools">
+          <div class="rt"><button class="rbtn ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}" aria-label="${rc.peek ? 'إخفاء الآيات' : 'إظهار الآيات'}">${ic(EYE)}</button><span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></div>
+          <div class="rt"><button class="rbtn" data-act="hint" aria-label="تلميح بكلمة">${ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>تلميح</span></div>
+          <div class="rt"><button class="rbtn" data-act="ayahDone" aria-label="كشف بقية الآية">${ic('<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>')}</button><span>الآية</span></div>
+          <div class="rt"><span class="rbtn ro" title="ملاحظات المتابعة">${ic('<path d="M12 3l9.5 17h-19Z"/><path d="M12 10v4M12 17.2v.1"/>')}<em id="errN">${nb(errCount())}</em></span><span>ملاحظات</span></div>
+        </div>`}
       </div>
     </div>`;
   } else if (rc.state === 'review') {
@@ -846,8 +931,10 @@ function renderRecite() {
   $('#rs').addEventListener('change', fix); $('#rf').addEventListener('change', fix); $('#rt').addEventListener('change', fix);
   if (rc.state === 'rec') tick();
   if (rc.type !== 0) Follow.load();
+  if (rc.state === 'rec' || rc.state === 'review') { if (!LINES) loadLines(); else { fitPanel(); document.fonts?.ready.then(() => fitPanel()); } }
   document.body.classList.toggle('rfs', rc.state === 'rec');
 }
+const nb = (n) => (n ? AR(n) : '');
 const errCount = () => (rc.marks || []).filter(Boolean).length;
 function autoSummary() {
   const au = rc.auto; if (!au) return '';
@@ -891,8 +978,9 @@ async function startRec() {
 function refreshPanel() {
   const old = $('#rv'); if (!old) return;
   const t = document.createElement('div'); t.innerHTML = recitePanel(false); old.replaceWith(t.firstElementChild);
-  const n = $('#hintN'); if (n) n.textContent = AR(rc.hints.length);
-  const e = $('#errN'); if (e) e.textContent = AR(errCount());
+  if (!rc.fit) fitPanel();
+  const n = $('#hintN'); if (n) n.textContent = nb(rc.hints.length);
+  const e = $('#errN'); if (e) e.textContent = nb(errCount());
   const last = [...document.querySelectorAll('#rv .w')].pop(); if (last) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function tick() {
@@ -1207,6 +1295,7 @@ function renderSettings() {
     <div class="preview" style="font-size:${QS[st.size]}px;margin-bottom:10px">ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِینَ</div>
     <div class="sizes">${SIZE_NAMES.map((n, i) => `<button data-act="size" data-v="${i}" class="${st.size === i ? 'on' : ''}">${n}</button>`).join('')}</div>
     <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="margin-top:10px;min-height:56px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>
+    <button class="toggle ${st.dark ? 'on' : ''}" data-act="dark" style="margin-top:10px;min-height:56px">${st.dark ? '✓ ' : ''}الوضع الليلي (ألطف على العين في الظلام)</button>
     <p class="small muted" style="margin-top:8px">ويمكنكِ أيضاً تكبير الصفحة بإصبعين.</p></section>
   <section class="card"><h3>اسمك</h3><div class="row"><input id="pname" class="inp" style="flex:1" value="${esc(p.name)}" aria-label="الاسم"><button class="btn" data-act="saveName">احفظي</button></div></section>
   ${tgCard(false)}
@@ -1237,6 +1326,11 @@ function renderSettings() {
 /* ---------- الأحداث ---------- */
 const ACT = {
   size: (el) => { S.settings.size = +el.dataset.v; save(); applyLook(); me() ? route() : renderOnboard(); },
+  dark: () => {
+    S.settings.dark = !S.settings.dark; save(); applyLook();
+    if (rc.state === 'rec') { const b = $('[data-act="dark"].rbtn'); if (b) b.setAttribute('aria-pressed', !!S.settings.dark); return; }
+    me() ? route() : renderOnboard();
+  },
   hc: () => { S.settings.hc = !S.settings.hc; save(); applyLook(); me() ? (location.hash === '#mushaf' ? renderMushaf() : route()) : renderOnboard(); },
   onbNext: () => {
     if (onb.step === 2) { const v = ($('#nm')?.value || '').trim(); onb.name = v; onb.phone = ($('#ph')?.value || '').trim(); if (!v) { onb.err = 'فضلاً اكتبي اسمكِ لتتعرّف عليكِ المعلمة.'; renderOnboard(); return; } if (normPhone(onb.phone) === null) { onb.err = 'رقم الجوال غير صحيح. اكتبيه هكذا: 05xxxxxxxx، أو اتركيه فارغاً.'; renderOnboard(); return; } }
