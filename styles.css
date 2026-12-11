@@ -363,3 +363,26 @@ html.dark .mfab{color:#7fd6bf}
 .pill.er.bump{animation:bump .4s ease-out}
 @keyframes bump{30%{transform:scale(1.25)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
 @media (prefers-reduced-motion:reduce){.rf-stop::after,.rf-stop em.live,.pill.er.bump{animation:none}}
+
+/* صفحة المصحف = شاشة التسميع: شريط علوي، صفحة، وشريط أدوات سفلي بلا خيارات إضافية */
+.mfs{position:fixed;inset:0;z-index:10;background:var(--bg);display:flex;flex-direction:column}
+.mf-title{flex:1;min-width:0;border:0;background:transparent;color:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;padding:2px 4px}
+.mf-title b{font-family:"Amiri",serif;font-size:1.15rem;color:var(--pri);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.mf-title span{font-size:.78rem;color:var(--muted)}
+html.dark .mf-title b{color:#7fd6bf}
+.mf-page{flex:1;overflow:auto;margin:0;border-radius:0;border:0;padding:10px 10px 18px;-webkit-overflow-scrolling:touch}
+.rf-mic.idle{color:var(--pri)}
+html.dark .rf-mic.idle{color:#7fd6bf}
+.rf-mic.idle .mic-fab{width:76px;height:76px}
+.rbtn:disabled{opacity:.35;cursor:default}
+.rbtn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mfab{display:none}
+.ayah.flash{animation:aflash 2.2s ease-out}
+@keyframes aflash{0%,40%{background:rgba(210,174,98,.35)}100%{background:transparent}}
+/* البحث */
+.srch{width:100%}
+.sres{margin-top:10px;max-height:60vh;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.slabel{font-weight:700;color:var(--gold);margin:8px 2px 2px;font-size:.9rem}
+.sitem{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;width:100%;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:10px 12px;cursor:pointer}
+.sitem b{font-size:.95rem}
+.sq{font-family:"KFGQPC Hafs","Amiri Quran",serif;font-size:1.15rem;line-height:1.9;color:var(--ink)}
