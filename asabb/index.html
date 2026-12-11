@@ -45,7 +45,7 @@ input,textarea,select{width:100%;font-size:16px;padding:12px 14px;border-radius:
 .hero{background:var(--deep);color:#f1f6f2;padding:18px 0 26px;border-radius:0 0 34px 34px;position:relative;overflow:hidden}
 .hero::before{content:"";position:absolute;inset:auto -20% -60% -20%;height:90%;background:radial-gradient(closest-side,rgba(224,169,63,.22),transparent);pointer-events:none}
 .top{display:flex;justify-content:space-between;align-items:center}
-.top h1{font-size:30px}
+.top h1{font-size:30px}.top h1 small{max-width:30ch}
 .top h1 small{display:block;font:500 14px "IBM Plex Sans Arabic";opacity:.75;margin-top:4px}
 .ic{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;color:#fff}
 .stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:8px;align-items:center;margin-top:10px;position:relative}
@@ -356,7 +356,7 @@ function renderToday(){
  let fd=0;for(let n=1;n<=30;n++)if(S.days[n]?.fast)fd++;
  const fi=Math.min(29,Math.max(0,fd-1));
  $('#special').innerHTML=(sp?`<div class="special"><b>${esc(sp[0])}</b>${esc(sp[1])}${sp[2]?`<div style="margin-top:10px"><button class="btn" data-sp="${sp[2]}" style="background:#3a2a08">الأعمال بالتفصيل</button></div>`:''}</div>`:'')
- +`<div class="card" style="background:var(--sage);border:0"><div class="lbl">${fd?`صُمتَ ${ar(fd)} ${fd===1?'يومًا':fd<=10?'أيام':'يومًا'} من رجب`:'بشارة الصائم في رجب'}</div><p style="margin:6px 0 0;font-weight:600">«${FAST[fi]}»</p><p class="src" style="margin-top:4px">عن النبي (ص) وأهل بيته (ع) · إقبال الأعمال، ثواب الأعمال</p>${fd<30?`<p class="mute" style="margin:6px 0 0;font-size:14px">صومك القادم: «${FAST[Math.min(29,fd)]}»</p>`:''}</div>`;
+ +`<div class="card" style="background:var(--sage);border:0"><div class="lbl">${fd?`صُمتَ ${ar(fd)} ${fd===1?'يومًا':fd<=10?'أيام':'يومًا'} من رجب`:'بشارة الصائم في رجب'}</div><p style="margin:6px 0 0;font-weight:600">«${FAST[fi]}»</p><p class="src" style="margin-top:4px">عن النبي (ص) وأهل بيته (ع) · إقبال الأعمال، ثواب الأعمال</p>${fd>0&&fd<30?`<p class="mute" style="margin:6px 0 0;font-size:14px">صومك القادم: «${FAST[Math.min(29,fd)]}»</p>`:''}</div>`;
  const r=R(cur);
  $('#deeds').innerHTML=on().map(d=>{
   const ok=done(d,r);let s=ok?'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':'';
