@@ -1,7 +1,7 @@
 // يخزن الموقع والمصحف عشان يشتغل بدون نت.
 // الملفات الصغيرة (الصفحة والكود): من الشبكة أولاً عشان أي تحديث يوصل فوراً، والمخزن احتياط بدون نت.
 // الملفات الكبيرة (نموذج المستمع والمصحف): من المخزن أولاً، وفي مخزن ثابت ما ينمسح مع كل تحديث.
-const V = 'dinyah-v24';
+const V = 'dinyah-v25';
 const BIG = 'dinyah-big-1';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'data/tafsir/index.json', 'icons/icon-192.png'];
 const isBig = (u) => /\.(onnx|wasm|otf)$|data\/(quran|tajweed)\.json$/.test(new URL(u).pathname);

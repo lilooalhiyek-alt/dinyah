@@ -596,31 +596,37 @@ function renderMushaf() {
     html += `<span class="ayah ${hidden ? 'hid' : ''} ${open && st.mode !== 'show' ? 'peek' : ''}" data-act="ayah" data-k="${k}" ${inW ? 'style="box-shadow:inset 0 -3px 0 var(--gold)"' : ''}>${ayahInner(s, a, st.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button></span> `;
   }
   html += '</div>';
-  const hint = st.mode === 'show' ? 'اضغطي على أي آية لتفتحي تفسيرها وتدبّرها وتجويدها.' : 'اضغطي على الآية لإظهارها، واضغطي مرة أخرى لإخفائها. ورقم الآية يفتح بطاقتها.';
-  view(`
-  <div class="mbar">
-    <div class="pagenav">
-      <button class="icon-btn" data-act="pg" data-d="-1" aria-label="الصفحة السابقة" ${pg <= 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
-      <button class="title" data-act="index" style="border:0;background:transparent;cursor:pointer;min-height:52px"><b>${esc(names)}</b><span>الجزء ${AR(j)} · الصفحة ${AR(pg)} ▾</span></button>
-      <button class="icon-btn" data-act="pg" data-d="1" aria-label="الصفحة التالية" ${pg >= 604 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const hid = st.mode !== 'show';
+  const EYE = hid ? '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>' : '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>';
+  view(`<div class="mfs">
+    <div class="rf-top">
+      <button class="rbtn sm" data-act="drawerOpen" aria-label="القائمة">${ic('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button>
+      <button class="mf-title" data-act="index"><b>${esc(names)}</b><span>صفحة ${AR(pg)} · جزء ${AR(j)} ▾</span></button>
+      <button class="rbtn sm" data-act="search" aria-label="بحث">${ic('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>')}</button>
+      <button class="rbtn sm" data-act="dark" aria-label="الوضع الليلي" aria-pressed="${!!st.dark}">${ic('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>')}</button>
     </div>
-    <div class="seg" style="margin-top:8px">${MODES.map(([id, l]) => `<button class="${st.mode === id ? 'on' : ''}" data-act="mode" data-v="${id}">${l}</button>`).join('')}</div>
-    <p class="hint">${hint} <button class="linkbtn" data-act="drawerOpen">خيارات العرض ☰</button></p>
-  </div>
-  <article class="page" id="page">${html}
-    ${st.taj ? `<div class="legend">${LEGEND.map(([c, l]) => `<span class="tj-${c}">${l}</span>`).join('')}</div>` : ''}
-  </article>
-  <div class="grid2" style="margin-top:12px">
-    <button class="btn ghost" data-act="pg" data-d="-1" ${pg <= 1 ? 'disabled' : ''}>الصفحة السابقة</button>
-    <button class="btn ghost" data-act="pg" data-d="1" ${pg >= 604 ? 'disabled' : ''}>الصفحة التالية</button>
+    <article class="page mf-page" id="page">${html}
+      ${st.taj ? `<div class="legend">${LEGEND.map(([c, l]) => `<span class="tj-${c}">${l}</span>`).join('')}</div>` : ''}
+    </article>
+    <div class="rf-bar">
+      <div class="rf-mic idle"><button class="mic-fab" data-act="recPage" aria-label="سمّعي هذه الصفحة">${ic('<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3"/>')}</button><span>سمّعي</span></div>
+      <div class="rf-tools">
+        <div class="rt"><button class="rbtn" data-act="index" aria-label="الفهرس">${ic('<path d="M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5Zm0 0v14.5"/>')}</button><span>الفهرس</span></div>
+        <div class="rt"><button class="rbtn${hid ? ' on' : ''}" data-act="eye" aria-pressed="${hid}" aria-label="${hid ? 'إظهار الآيات' : 'إخفاء الآيات'}">${ic(EYE)}</button><span>${hid ? 'إظهار' : 'إخفاء'}</span></div>
+        <div class="rt"><button class="rbtn" data-act="pg" data-d="-1" aria-label="الصفحة السابقة" ${pg <= 1 ? 'disabled' : ''}>${ic('<path d="m9 5 7 7-7 7"/>')}</button><span>السابقة</span></div>
+        <div class="rt"><button class="rbtn" data-act="pg" data-d="1" aria-label="الصفحة التالية" ${pg >= 604 ? 'disabled' : ''}>${ic('<path d="m15 5-7 7 7 7"/>')}</button><span>التالية</span></div>
+      </div>
+    </div>
   </div>`);
-  $('#view').insertAdjacentHTML('beforeend', `<div class="mfab"><button class="mic-fab" data-act="recPage" aria-label="سمّعي هذه الصفحة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>سمّعي</span></div>`);
   save();
   if (rc.type !== 0) Follow.load();
   if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
   bindSwipe($('#page'));
 }
-DRAWER_EXTRA.mushaf = () => { const st = S.settings; return `<div class="dlabel">خيارات المصحف</div>
+DRAWER_EXTRA.mushaf = () => { const st = S.settings, hm = st.hideMode || 'hide'; return `<div class="dlabel">خيارات المصحف</div>
+  <div class="dlabel" style="font-size:.8rem;margin-top:4px">عند الإخفاء أظهري:</div>
+  <div class="seg" style="margin:0 4px 8px">${MODES.slice(1).map(([id, l]) => `<button class="${hm === id ? 'on' : ''}" data-act="hideMode" data-v="${id}">${id === 'hide' ? 'لا شيء' : l}</button>`).join('')}</div>
   <button class="ditem" data-act="taj" role="switch" aria-checked="${!!st.taj}">${ico('mushaf')}<span class="grow">ألوان التجويد</span><i class="sw ${st.taj ? 'on' : ''}"></i></button>
   <button class="ditem" data-act="lines" role="switch" aria-checked="${!!st.lines}">${ico('reports')}<span class="grow">آية في كل سطر</span><i class="sw ${st.lines ? 'on' : ''}"></i></button>
   <button class="ditem" data-act="index">${ico('list')}<span class="grow">فهرس السور والأجزاء</span></button>`; };
@@ -632,7 +638,36 @@ function bindSwipe(el) {
     if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) turnPage(dx > 0 ? 1 : -1);
   });
 }
-function turnPage(d) { const n = S.page + d; if (n < 1 || n > 604) return; S.page = n; peek = new Set(); renderMushaf(); window.scrollTo(0, 0); }
+/* ---------- البحث: اسم سورة أو كلمات من آية ---------- */
+const normAr = (t) => String(t || '').replace(/وٰ/g, 'ا').replace(/[ؐ-ًؚ-ٰٟۖ-ۭ࣓-ࣿـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/[ىیۍې]/g, 'ي').replace(/ک/g, 'ك').replace(/[ہۀەة]/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^ء-ي\s]/g, '').replace(/\s+/g, ' ').trim();
+const noAlef = (t) => t.replace(/[اء]/g, '');
+let SIDX = null;
+function searchIdx() {
+  if (!SIDX) { SIDX = []; for (let n = 1; n <= 114; n++) sura(n).a.forEach((t, i) => { const x = normAr(t); SIDX.push([n, i + 1, x, noAlef(x)]); }); }
+  return SIDX;
+}
+function openSearch() {
+  closeDrawer();
+  openSheet(`<div class="srch"><h3 style="margin:0 0 10px">البحث في المصحف</h3>
+    <input id="sq" class="inp" type="search" enterkeyhint="search" placeholder="اسم سورة أو كلمات من آية" autocomplete="off">
+    <div id="sres" class="sres"><p class="small muted">مثلاً: «الكهف» أو «ولقد يسرنا القرآن».</p></div></div>`);
+  const i = $('#sq'); if (!i) return;
+  setTimeout(() => i.focus(), 50);
+  i.addEventListener('input', () => { clearTimeout(openSearch.t); openSearch.t = setTimeout(() => doSearch(i.value), 180); });
+}
+function doSearch(q) {
+  const el = $('#sres'); if (!el) return;
+  const n = normAr(q), n2 = noAlef(n);
+  if (n.length < 2) { el.innerHTML = '<p class="small muted">اكتبي حرفين أو أكثر.</p>'; return; }
+  const surs = []; for (let x = 1; x <= 114; x++) { const nm = normAr(sura(x).name); if (nm.includes(n) || noAlef(nm).includes(n2)) surs.push(x); }
+  const ays = []; let total = 0;
+  for (const [x, a, t, t2] of searchIdx()) if (t.includes(n) || (n2.length > 1 && t2.includes(n2))) { total++; if (ays.length < 60) ays.push([x, a]); }
+  const cut = (t) => { const w = t.split(' '); return w.slice(0, 9).join(' ') + (w.length > 9 ? ' …' : ''); };
+  el.innerHTML = (surs.length ? '<div class="slabel">سورة</div>' + surs.map((x) => `<button class="sitem" data-act="goAyah" data-k="${x}:1"><b>سورة ${esc(sura(x).name)}</b><span class="muted small">${AR(sura(x).a.length)} آية · صفحة ${AR(ayahPage(x, 1))}</span></button>`).join('') : '')
+    + (ays.length ? `<div class="slabel">نص الآية <span class="muted small">(${AR(total)} نتيجة)</span></div>` + ays.map(([x, a]) => `<button class="sitem" data-act="goAyah" data-k="${x}:${a}"><b>${esc(sura(x).name)} · الآية ${AR(a)}</b><span class="sq">${esc(cut(sura(x).a[a - 1]))}</span></button>`).join('') : '')
+    || '<p class="small muted">لا توجد نتائج. جرّبي كلمة أخرى.</p>';
+}
+function turnPage(d) { const n = S.page + d; if (n < 1 || n > 604) return; S.page = n; peek = new Set(); renderMushaf(); window.scrollTo(0, 0); const pe = $('.mf-page'); if (pe) pe.scrollTop = 0; }
 
 /* فهرس المصحف */
 let idxTab = 'surah';
@@ -1581,6 +1616,15 @@ const ACT = {
   },
   startWird: () => { const w = wird(); S.page = ayahPage(w.s, w.from); S.settings.mode = 'first'; peek = new Set(); save(); go('mushaf'); },
   pg: (el) => turnPage(+el.dataset.d),
+  search: () => openSearch(),
+  goAyah: (el) => {
+    const [x, a] = el.dataset.k.split(':').map(Number);
+    closeSheet(); S.page = ayahPage(x, a); peek = new Set();
+    if (curRoute() !== 'mushaf') go('mushaf'); else renderMushaf();
+    setTimeout(() => { const e = $(`.ayah[data-k="${x}:${a}"]`); if (e) { e.scrollIntoView({ block: 'center' }); e.classList.add('flash'); } }, 60);
+  },
+  eye: () => { const st = S.settings; st.mode = st.mode === 'show' ? (st.hideMode || 'hide') : 'show'; peek = new Set(); save(); renderMushaf(); },
+  hideMode: (el) => { S.settings.hideMode = el.dataset.v; if (S.settings.mode !== 'show') S.settings.mode = el.dataset.v; peek = new Set(); save(); renderMushaf(); },
   mode: (el) => { S.settings.mode = el.dataset.v; peek = new Set(); save(); renderMushaf(); },
   fs: (el) => { S.settings.size = Math.max(0, Math.min(3, S.settings.size + +el.dataset.d)); save(); applyLook(); curRoute() === 'mushaf' ? renderMushaf() : route(); },
   taj: () => { S.settings.taj = !S.settings.taj; save(); renderMushaf(); },
