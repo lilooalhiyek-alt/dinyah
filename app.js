@@ -33,7 +33,7 @@ const LS = {
 };
 const fresh = () => ({
   v: 1, profile: null,
-  settings: { size: 1, hc: false, taj: false, mode: 'show', lines: false },
+  settings: { size: 1, hc: false, taj: false, mode: 'show', lines: false, vib: 1, errSnd: true },
   groups: {}, subs: [], refl: {}, act: {}, mem: {}, page: 1
 });
 let S = Object.assign(fresh(), LS.get('state', {}));
@@ -358,13 +358,13 @@ function route() {
   closeSheet();
   if (!me()) { $('#tabs').hidden = true; $('#btnMenu').hidden = true; renderOnboard(); return; }
   $('#tabs').hidden = false; $('#btnMenu').hidden = false;
-  let r = (location.hash || '#home').slice(1);
-  if (!ROUTES[r]) r = 'home';
+  let r = (location.hash || '#mushaf').slice(1);
+  if (!ROUTES[r]) r = 'mushaf';
   $$('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === r));
   stopRec(true);
   ROUTES[r]();
   if (Remote.on && (r === 'home' || r === 'halaqa') && Date.now() - Remote.lastPull > 15000) {
-    Remote.pull().then(() => { if ((location.hash || '#home').slice(1) === r && $('#sheet').hidden) ROUTES[r](); }).catch(() => {});
+    Remote.pull().then(() => { if ((location.hash || '#mushaf').slice(1) === r && $('#sheet').hidden) ROUTES[r](); }).catch(() => {});
   }
   window.scrollTo(0, 0);
 }
@@ -375,7 +375,7 @@ const view = (html) => { $('#view').innerHTML = html; };
    كل الخيارات الثانوية هنا، وتبقى الشاشات لمحتواها الأساسي وزر أو زرّين فقط.
    أي شاشة تقدر تضيف قسماً خاصاً بها عبر DRAWER_EXTRA[اسم الشاشة] = () => html */
 const DRAWER_EXTRA = {};
-const curRoute = () => (location.hash || '#home').slice(1);
+const curRoute = () => (location.hash || '#mushaf').slice(1);
 const ICON = {
   home: 'M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   mushaf: 'M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5Zm0 0v14.5',
@@ -519,12 +519,12 @@ async function finishOnboard(gid, role) {
     try { if (!gid) await Remote.saveProfile({ name: onb.name.trim(), role: role || 'student' }); await Remote.pull(); } catch { netErr(); return; }
     if (ph) Remote.savePhone(ph).catch(() => {});
     save();
-    onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = 'home'; route(); return;
+    onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = 'mushaf'; route(); return;
   }
   S.profile = { id: uid(), name: onb.name.trim(), role: role || 'student', gid: gid || null, at: Date.now() };
   if (gid && S.groups[gid] && role !== 'teacher') S.groups[gid].members.push({ id: S.profile.id, name: S.profile.name });
   save(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' };
-  location.hash = 'home'; route();
+  location.hash = 'mushaf'; route();
 }
 
 /* ---------- الرئيسية ---------- */
@@ -614,7 +614,9 @@ function renderMushaf() {
     <button class="btn ghost" data-act="pg" data-d="-1" ${pg <= 1 ? 'disabled' : ''}>الصفحة السابقة</button>
     <button class="btn ghost" data-act="pg" data-d="1" ${pg >= 604 ? 'disabled' : ''}>الصفحة التالية</button>
   </div>`);
+  $('#view').insertAdjacentHTML('beforeend', `<div class="mfab"><button class="mic-fab" data-act="recPage" aria-label="سمّعي هذه الصفحة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>سمّعي</span></div>`);
   save();
+  if (rc.type !== 0) Follow.load();
   if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
   bindSwipe($('#page'));
 }
@@ -909,11 +911,41 @@ function followText() {
 }
 const MARK_CLS = { sub: 'err', omit: 'err', fixed: 'fx' };
 /* تحديث حي من المستمع أثناء التسجيل */
+const Fx = {
+  ctx: null, sw: null,
+  /* يُستدعى عند ضغط زر التسجيل (لمسة المستخدمة) حتى يُسمح بالصوت في الآيفون */
+  unlock() { try { if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; this.ctx = new AC(); } this.ctx.resume(); } catch { /* لا صوت */ } },
+  haptic() {
+    const v = S.settings.vib ?? 1; if (!v) return;
+    if (navigator.vibrate) { navigator.vibrate(v === 2 ? [80, 60, 80] : 40); return; }
+    /* آيفون (iOS 18+): مفتاح التبديل الأصلي يعطي اهتزازاً خفيفاً */
+    try {
+      if (!this.sw) { const l = document.createElement('label'); l.setAttribute('aria-hidden', 'true'); l.style.cssText = 'position:fixed;left:-50px;top:0;width:1px;height:1px;overflow:hidden;opacity:0'; const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); i.tabIndex = -1; l.appendChild(i); document.body.appendChild(l); this.sw = l; }
+      this.sw.click(); if (v === 2) setTimeout(() => this.sw.click(), 130);
+    } catch { /* غير متاح */ }
+  },
+  beep() {
+    if (S.settings.errSnd === false || !this.ctx) return;
+    try {
+      const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(392, t); o.frequency.exponentialRampToValueAtTime(247, t + 0.16);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.22);
+    } catch { /* لا صوت */ }
+  },
+  err() {
+    this.haptic(); this.beep();
+    const f = $('.recfs'); if (f) { f.classList.remove('errflash'); void f.offsetWidth; f.classList.add('errflash'); }
+    const p = $('.pill.er'); if (p) { p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump'); }
+  }
+};
 function onFollow(m) {
   if (rc.state !== 'rec' || !Follow.on) return;
   const ws = rangeWords(rc.s, rc.from, rc.to), pos = Follow.tok(m.ptr, ws.length);
   rc.marks = rc.marks || [];
+  const errs0 = rc.marks.filter((c) => c === 'err').length;
   m.marks.forEach((x, i) => { const c = MARK_CLS[x[0]]; if (c) rc.marks[Follow.tok(i, ws.length)] = c; });
+  if (rc.marks.filter((c) => c === 'err').length > errs0) Fx.err();
   if (pos > rc.pos) { rc.pos = pos; refreshPanel(); }
   const en = $('#errN'); if (en) en.textContent = nb(errCount());
   const cur = m.marks[m.ptr], note = $('#liveNote');
@@ -974,7 +1006,7 @@ function renderRecite() {
       <div class="rf-page">${recitePanel(false)}</div>
       ${rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
       <div class="rf-bar">
-        <div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسميع"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg></button><span>إنهاء</span></div>
+        <div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسميع"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>${rc.paused ? '<em class="pz" aria-hidden="true">❚❚</em>' : '<em class="live" aria-hidden="true"></em>'}</button><span>${rc.paused ? 'متوقف مؤقتاً' : 'يسجّل… إنهاء'}</span></div>
         ${rc.type === 0 ? `<div class="rf-tools">${PAUSE}</div>` : `<div class="rf-tools">
           <div class="rt"><button class="rbtn ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}" aria-label="${rc.peek ? 'إخفاء الآيات' : 'إظهار الآيات'}">${ic(EYE)}</button><span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></div>
           <div class="rt"><button class="rbtn" data-act="hint" aria-label="تلميح بكلمة">${ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>تلميح</span></div>
@@ -1042,7 +1074,7 @@ function autoSummary() {
 }
 function setBlob(b) { if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = ''; renderRecite(); }
 async function startRec() {
-  rc.err = '';
+  rc.err = ''; Fx.unlock();
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { rc.err = 'هذا المتصفح لا يدعم التسجيل.'; renderRecite(); return; }
   try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { rc.err = 'تعذّر تشغيل الميكروفون. تأكدي من السماح للموقع باستخدامه.'; renderRecite(); return; }
   /* بعض الأجهزة يكون ميكروفونها الافتراضي جهازاً وهمياً (مغيّر صوت ونحوه) لا يلتقط شيئاً: نختار الميكروفون الحقيقي */
@@ -1195,7 +1227,7 @@ function compsFor(g, teacher) {
 const boardOf = (c, rows) => ({ at: Date.now(), rows: rows.map((r) => ({ ...r, ayat: +r.ayat || 0, pts: compPts({ ...r, ayat: +r.ayat || 0 }, c) })).sort((a, b) => b.pts - a.pts) });
 function renderCompsInto(list, teacher) {
   if (!Remote.on) list.forEach((c) => { compBoards[c.id] = boardOf(c, compLocalStats(c)); });
-  else loadBoards(list).then((ch) => { if (ch && (location.hash || '#home').slice(1) === 'halaqa' && $('#sheet').hidden) renderHalaqa(); });
+  else loadBoards(list).then((ch) => { if (ch && (location.hash || '#mushaf').slice(1) === 'halaqa' && $('#sheet').hidden) renderHalaqa(); });
   const act = list.filter((c) => c.end > Date.now()), old = list.filter((c) => c.end <= Date.now()).slice(0, 5);
   return act.map((c) => compCard(c, teacher)).join('') + (old.length ? `<h3 style="margin-top:16px">منافسات منتهية</h3>${old.map((c) => compCard(c, teacher)).join('')}` : '');
 }
@@ -1404,6 +1436,12 @@ function renderSettings() {
     <label class="lbl" for="pname">الاسم</label><input id="pname" class="inp" value="${esc(p.name)}">
     <label class="lbl" for="pphone">رقم الجوال (اختياري، لا يظهر لأحد)</label><input id="pphone" class="inp" style="text-align:right" type="tel" inputmode="tel" dir="ltr" value="${esc(showPhone(S.phone))}" placeholder="05xxxxxxxx">
     <button class="btn block" style="margin-top:12px" data-act="saveMe">احفظي</button></section>
+  <section class="card"><h3>تنبيه الخطأ أثناء التسميع</h3>
+    <label class="lbl">الاهتزاز</label>
+    <div class="seg">${[['0', 'بدون'], ['1', 'خفيف'], ['2', 'قوي']].map(([v, l]) => `<button class="${String(st.vib ?? 1) === v ? 'on' : ''}" data-act="vib" data-v="${v}">${l}</button>`).join('')}</div>
+    <label class="lbl" style="margin-top:12px">صوت التنبيه</label>
+    <div class="seg"><button class="${st.errSnd !== false ? 'on' : ''}" data-act="errSnd" data-v="1">مفعّل</button><button class="${st.errSnd === false ? 'on' : ''}" data-act="errSnd" data-v="0">بدون صوت</button></div>
+    <p class="small muted" style="margin-top:8px">تظهر الكلمة الخاطئة بالأحمر دائماً. وفي الآيفون يعمل الاهتزاز في الإصدارات الحديثة فقط.</p></section>
   ${tgCard(false)}
   ${Remote.on ? '' : `<section class="card"><h3>تجربة التطبيق</h3><p class="small muted">البيانات محفوظة في هذا الجهاز مؤقتاً. بدّلي بين الواجهتين لتجربة الدورة كاملة.</p>
     <div class="seg"><button class="${!isTeacher() ? 'on' : ''}" data-act="role" data-v="student">واجهة الحافظة</button><button class="${isTeacher() ? 'on' : ''}" data-act="role" data-v="teacher">واجهة المعلمة</button></div></section>`}
@@ -1473,7 +1511,7 @@ const ACT = {
     try { await Remote.login(ph, pin); await Remote.pull(); }
     catch (e) { onb.err = e.message === 'bad' ? 'الرقم أو الرمز غير صحيح.' : 'تعذّر الاتصال. تأكدي من الإنترنت وحاولي مرة أخرى.'; renderOnboard(); return; }
     if (!S.profile) { onb.err = 'لم نجد بيانات لهذا الحساب.'; renderOnboard(); return; }
-    S.phone = ph; save(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; toast('أهلاً بعودتكِ يا ' + S.profile.name); location.hash = 'home'; route();
+    S.phone = ph; save(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; toast('أهلاً بعودتكِ يا ' + S.profile.name); location.hash = 'mushaf'; route();
   },
   saveLogin: async (el) => {
     const change = el.dataset.v === 'change';
@@ -1572,6 +1610,13 @@ const ACT = {
   useWird: () => { const w = wird(); rc.s = w.s; rc.from = w.from; rc.to = w.to; renderRecite(); },
   reviewTaj: () => reviewTaj(),
   rec: () => startRec(),
+  /* من صفحة المصحف: تسميع آيات السورة الأولى في الصفحة الظاهرة */
+  recPage: () => {
+    const list = Q.pages[S.page || 1], s0 = list[0][0], as = list.filter((x) => x[0] === s0).map((x) => x[1]);
+    rc.s = s0; rc.from = Math.min(...as); rc.to = Math.max(...as); rc.state = 'idle'; rc.err = '';
+    history.replaceState(null, '', '#recite'); $$('#tabs a').forEach((x) => x.classList.toggle('on', x.dataset.tab === 'recite'));
+    startRec();
+  },
   recStop: () => stopRec(false),
   /* إيقاف مؤقت ومتابعة: لا يُحسب وقت التوقف ولا يسمع المستمع شيئاً أثناءه */
   pause: () => {
@@ -1672,6 +1717,8 @@ const ACT = {
       : '<b>انتبهي:</b> لم تحفظي رمز الدخول، فلن تستطيعي الرجوع إلى هذا الحساب بعد الخروج.';
     $('#resetBox').innerHTML = `<div class="card" style="margin-top:10px;border-color:var(--bad)"><p>${msg}</p><div class="grid2"><button class="btn ghost" data-act="resetNo">لا</button><button class="btn warn" data-act="resetYes">${Remote.on ? 'اخرجي' : 'امسحي'}</button></div></div>`;
   },
+  vib: (el) => { S.settings.vib = +el.dataset.v; save(); Fx.haptic(); renderSettings(); },
+  errSnd: (el) => { S.settings.errSnd = el.dataset.v === '1'; save(); if (S.settings.errSnd) { Fx.unlock(); Fx.beep(); } renderSettings(); },
   resetNo: () => { $('#resetBox').innerHTML = ''; },
   resetYes: async () => { const keepLook = S.settings; if (!Remote.on || !Remote.hasLogin) for (const x of S.subs) await AudioStore.del(x.id); S = fresh(); S.settings = keepLook; save(); if (Remote.on) { LS.set('auth', null); Remote.auth = null; } applyLook(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = ''; route(); }
 };
@@ -1707,5 +1754,5 @@ applyLook();
 })();
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* غير متاح هنا */ } }
 /* عند الرجوع من تيليجرام: حدّثي حالة الربط */
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Remote.on && tgState.linked === false) { tgState.at = 0; const r = (location.hash || '#home').slice(1); if (r === 'home' || r === 'settings') refreshTg(() => ROUTES[r]()); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Remote.on && tgState.linked === false) { tgState.at = 0; const r = (location.hash || '#mushaf').slice(1); if (r === 'home' || r === 'settings') refreshTg(() => ROUTES[r]()); } });
 }
