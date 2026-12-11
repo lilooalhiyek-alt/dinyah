@@ -27,7 +27,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans A
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--pri)}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-#app{max-width:720px;margin:0 auto;min-height:100vh;padding-bottom:96px}
+#app{max-width:720px;margin:0 auto;min-height:100vh;padding-bottom:28px}
 .top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.1rem}
 .logo{width:34px;height:34px;border-radius:10px;background:var(--pri);position:relative}
@@ -386,3 +386,11 @@ html.dark .rf-mic.idle{color:#7fd6bf}
 .sitem{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:start;width:100%;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:10px 12px;cursor:pointer}
 .sitem b{font-size:.95rem}
 .sq{font-family:"KFGQPC Hafs","Amiri Quran",serif;font-size:1.15rem;line-height:1.9;color:var(--ink)}
+
+/* التنقل من القائمة فقط */
+.tabs{display:none !important}
+/* شريحة نتيجة التسميع فوق شريط المصحف */
+.mfs .rf-bar{position:relative}
+.mf-result{position:absolute;bottom:calc(100% + 8px);inset-inline:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--gold);background:var(--card);color:var(--ink);border-radius:14px;padding:10px 14px;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25);font:inherit}
+.mf-result b{color:var(--gold)}
+.mf-result span{font-size:.85rem;color:var(--muted)}

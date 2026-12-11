@@ -357,7 +357,7 @@ function route() {
   if (!Q) return;
   closeSheet();
   if (!me()) { $('#tabs').hidden = true; $('#btnMenu').hidden = true; renderOnboard(); return; }
-  $('#tabs').hidden = false; $('#btnMenu').hidden = false;
+  $('#tabs').hidden = true; $('#btnMenu').hidden = false;
   let r = (location.hash || '#mushaf').slice(1);
   if (!ROUTES[r]) r = 'mushaf';
   $$('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === r));
@@ -610,6 +610,7 @@ function renderMushaf() {
       ${st.taj ? `<div class="legend">${LEGEND.map(([c, l]) => `<span class="tj-${c}">${l}</span>`).join('')}</div>` : ''}
     </article>
     <div class="rf-bar">
+      ${rc.state === 'review' && rc.blob ? `<button class="mf-result" data-act="openReview"><b>انتهى التسميع</b><span>${rc.type === 0 ? '' : errCount() ? `⚠ ${AR(errCount())} ملاحظة · ` : '✓ بلا ملاحظات · '}راجعي وأرسلي ‹</span></button>` : ''}
       <div class="rf-mic idle"><button class="mic-fab" data-act="recPage" aria-label="سمّعي هذه الصفحة">${ic('<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 9a7 7 0 0 0 14 0M12 19v3"/>')}</button><span>سمّعي</span></div>
       <div class="rf-tools">
         <div class="rt"><button class="rbtn" data-act="index" aria-label="الفهرس">${ic('<path d="M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5Zm0 0v14.5"/>')}</button><span>الفهرس</span></div>
@@ -968,6 +969,16 @@ const Fx = {
       o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.22);
     } catch { /* لا صوت */ }
   },
+  /* نقرة قصيرة: عالية عند البدء، منخفضة عند الإنهاء */
+  click(start) {
+    if (S.settings.errSnd === false || !this.ctx) return;
+    try {
+      const c = this.ctx, t = c.currentTime + 0.01, o = c.createOscillator(), g = c.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(start ? 1320 : 660, t); if (!start) o.frequency.exponentialRampToValueAtTime(440, t + 0.06);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.08);
+    } catch { /* لا صوت */ }
+  },
   err() {
     this.haptic(); this.beep();
     const f = $('.recfs'); if (f) { f.classList.remove('errflash'); void f.offsetWidth; f.classList.add('errflash'); }
@@ -1041,12 +1052,11 @@ function renderRecite() {
       <div class="rf-page">${recitePanel(false)}</div>
       ${rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
       <div class="rf-bar">
-        <div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسميع"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>${rc.paused ? '<em class="pz" aria-hidden="true">❚❚</em>' : '<em class="live" aria-hidden="true"></em>'}</button><span>${rc.paused ? 'متوقف مؤقتاً' : 'يسجّل… إنهاء'}</span></div>
-        ${rc.type === 0 ? `<div class="rf-tools">${PAUSE}</div>` : `<div class="rf-tools">
+        <div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسميع"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>${rc.paused ? '<em class="pz" aria-hidden="true">❚❚</em>' : '<em class="live" aria-hidden="true"></em>'}</button><span>إنهاء</span></div>
+        ${rc.type === 0 ? '<div class="rf-tools"></div>' : `<div class="rf-tools">
           <div class="rt"><button class="rbtn ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}" aria-label="${rc.peek ? 'إخفاء الآيات' : 'إظهار الآيات'}">${ic(EYE)}</button><span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></div>
           <div class="rt"><button class="rbtn" data-act="hint" aria-label="تلميح بكلمة">${ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>تلميح</span></div>
           <div class="rt"><button class="rbtn" data-act="ayahDone" aria-label="كشف بقية الآية">${ic('<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>')}</button><span>الآية</span></div>
-          ${PAUSE}
         </div>`}
       </div>
     </div>`;
@@ -1067,6 +1077,15 @@ function renderRecite() {
     recBox = `<div style="text-align:center;padding:10px 0"><div style="font-size:3rem" aria-hidden="true">✓</div><h2>اعتُمد تسميعكِ وأُرسل تقريره للمعلمة</h2>
       <p class="muted">${CONFIG.telegramBot ? 'سيصلكِ إشعار في تيليجرام فور صدور تقييمكِ.' : 'سيظهر تقييمكِ في صفحة الحلقة فور أن تقيّمه المعلمة.'}</p>
       <button class="btn ghost" data-act="recAgain">تسميع جديد</button></div>`;
+  }
+  /* بعد الإنهاء: نعرض النتيجة وحدها (الاستماع والإرسال)، بلا نموذج اختيار المقطع */
+  if (rc.state === 'review' || rc.state === 'sent') {
+    view(`<div class="row between" style="align-items:center"><h1>نتيجة التسميع</h1><a class="btn ghost sm" href="#mushaf">المصحف ‹</a></div>
+    <p class="muted" style="margin-top:-6px">${esc(rangeLabel(rc.s, Math.max(1, rc.from), rc.to))}</p>
+    <section class="card">${recBox}</section>`);
+    if (rc.state === 'review') { if (!LINES) loadLines(); else { fitPanel(); document.fonts?.ready.then(() => fitPanel()); } }
+    document.body.classList.remove('rfs');
+    return;
   }
   view(`
   <h1>التسميع</h1>
@@ -1107,9 +1126,10 @@ function autoSummary() {
     <p class="small" style="margin:4px 0">${n || au.hes.length ? `كلمات ناقصة: ${AR(au.omit.length)} · كلمات مُبدلة: ${AR(au.sub.length)} · تردد: ${AR(au.hes.length)}` : 'لم تُلحَظ كلمات ناقصة ولا مُبدلة، ما شاء الله.'}</p>
     <p class="small muted" style="margin:0">تسمع الحروف فقط، لا الحركات ولا أحكام التجويد، والمعلمة تراجعها بالاستماع.</p></div>`;
 }
-function setBlob(b) { if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = ''; renderRecite(); }
+function setBlob(b) { if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
+  if (rc.fromMushaf) { rc.fromMushaf = false; history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
 async function startRec() {
-  rc.err = ''; Fx.unlock();
+  rc.err = ''; Fx.unlock(); Fx.click(true);
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { rc.err = 'هذا المتصفح لا يدعم التسجيل.'; renderRecite(); return; }
   try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { rc.err = 'تعذّر تشغيل الميكروفون. تأكدي من السماح للموقع باستخدامه.'; renderRecite(); return; }
   /* بعض الأجهزة يكون ميكروفونها الافتراضي جهازاً وهمياً (مغيّر صوت ونحوه) لا يلتقط شيئاً: نختار الميكروفون الحقيقي */
@@ -1617,6 +1637,7 @@ const ACT = {
   startWird: () => { const w = wird(); S.page = ayahPage(w.s, w.from); S.settings.mode = 'first'; peek = new Set(); save(); go('mushaf'); },
   pg: (el) => turnPage(+el.dataset.d),
   search: () => openSearch(),
+  openReview: () => go('recite'),
   goAyah: (el) => {
     const [x, a] = el.dataset.k.split(':').map(Number);
     closeSheet(); S.page = ayahPage(x, a); peek = new Set();
@@ -1658,10 +1679,11 @@ const ACT = {
   recPage: () => {
     const list = Q.pages[S.page || 1], s0 = list[0][0], as = list.filter((x) => x[0] === s0).map((x) => x[1]);
     rc.s = s0; rc.from = Math.min(...as); rc.to = Math.max(...as); rc.state = 'idle'; rc.err = '';
-    history.replaceState(null, '', '#recite'); $$('#tabs a').forEach((x) => x.classList.toggle('on', x.dataset.tab === 'recite'));
+    rc.fromMushaf = true;
+    history.replaceState(null, '', '#recite');
     startRec();
   },
-  recStop: () => stopRec(false),
+  recStop: () => { Fx.click(false); stopRec(false); },
   /* إيقاف مؤقت ومتابعة: لا يُحسب وقت التوقف ولا يسمع المستمع شيئاً أثناءه */
   pause: () => {
     if (rc.state !== 'rec' || !recorder) return;
