@@ -5,7 +5,8 @@ const CONFIG = {
   appName: 'مثاني',
   supabaseUrl: 'https://gbyudwryjoprrzcbffif.supabase.co',
   supabaseAnonKey: 'sb_publishable_hnvlK5COp72xZ1p_c4-E5Q_fuMlKyZW',  // المفتاح العام فقط، مو مفتاح الخدمة
-  telegramBot: 'mathani_quran_bot'   // بوت التنبيهات والتقارير
+  telegramBot: 'mathani_quran_bot',  // بوت التنبيهات والتقارير
+  loginDomain: 'lilooalhiyek-alt.github.io'  // بريد داخلي للدخول برقم الجوال (لا تُرسل له رسائل)
 };
 
 /* ---------- أدوات صغيرة ---------- */
@@ -100,6 +101,21 @@ const Remote = {
     a = await r.json(); this.setAuth(a); return a;
   },
   get uid() { return this.auth?.user?.id; },
+  /* الدخول برقم الجوال + رمز سري من ٦ أرقام: يُحوَّل الرقم إلى بريد داخلي، والرمز هو كلمة المرور */
+  loginEmail: (ph) => ph.replace(/\D/g, '') + '@' + CONFIG.loginDomain,
+  get hasLogin() { const e = (this.auth || LS.get('auth', null))?.user?.email; return !!e && e.endsWith('@' + CONFIG.loginDomain); },
+  async setLogin(ph, pin) {
+    await this.session();
+    const r = await this.raw('/auth/v1/user', 'PUT', { email: this.loginEmail(ph), password: pin });
+    const t = await r.text(); if (!r.ok) throw new Error(t);
+    const u = JSON.parse(t); this.setAuth({ ...this.auth, user: u });
+    if (!this.hasLogin) throw new Error('confirm');
+  },
+  async login(ph, pin) {
+    const r = await this.raw('/auth/v1/token?grant_type=password', 'POST', { email: this.loginEmail(ph), password: pin }, true);
+    if (!r.ok) throw new Error(r.status === 400 ? 'bad' : 'net');
+    this.setAuth(await r.json());
+  },
   async q(path, method = 'GET', body, prefer = 'return=representation') {
     await this.session();
     const r = await this.raw('/rest/v1/' + path, method, body, false, { Prefer: prefer });
@@ -445,7 +461,18 @@ function renderOnboard() {
     <div class="preview" style="font-size:${QS[st.size]}px">ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِینَ</div>
     <div class="sizes">${SIZE_NAMES.map((n, i) => `<button data-act="size" data-v="${i}" class="${st.size === i ? 'on' : ''}" style="font-size:${14 + i * 3}px">${n}</button>`).join('')}</div>
     <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="min-height:60px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>
-    <p class="onb-basmala">بسم الله، توكلتُ على الله</p>`;
+    <p class="onb-basmala">بسم الله، توكلتُ على الله</p>
+    ${Remote.on ? '<button class="btn ghost block" data-act="onbLogin" style="margin-top:14px">عندي حساب في مَثاني، أريد الدخول</button>' : ''}`;
+  } else if (o.step === 'login') {
+    body = `<h1>الدخول إلى حسابكِ</h1>
+    <p class="muted">اكتبي رقم جوالكِ والرمز السري (٦ أرقام) الذي حفظتِه في الإعدادات.</p>
+    <label class="lbl" for="lph">رقم الجوال</label>
+    <input id="lph" class="inp" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" style="text-align:right" value="${esc(o.phone)}" placeholder="05xxxxxxxx">
+    <label class="lbl" for="lpin" style="margin-top:14px">الرمز السري</label>
+    <input id="lpin" class="inp code" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" aria-label="الرمز السري">
+    ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}
+    <button class="btn block" data-act="doLogin">ادخلي</button>
+    <p class="small muted" style="margin-top:10px">نسيتِ الرمز؟ اطلبي من معلمتكِ التواصل مع إدارة مَثاني.</p>`;
   } else if (o.step === 2) {
     body = `<h1>اسمكِ الكريم</h1>
     <p class="muted">لا نحتاج بريداً إلكترونياً ولا كلمة مرور.</p>
@@ -477,12 +504,12 @@ function renderOnboard() {
     }
   }
   view(`<section class="onb">
-    <div class="row between"><span class="muted small">الخطوة ${AR(o.step)} من ٣</span></div>
-    <div class="steps">${dots}</div>
+    ${o.step === 'login' ? '' : `<div class="row between"><span class="muted small">الخطوة ${AR(o.step)} من ٣</span></div>
+    <div class="steps">${dots}</div>`}
     ${body}
     <div class="foot">
-      ${o.step > 1 ? '<button class="btn ghost" data-act="onbBack">رجوع</button>' : ''}
-      ${o.step < 3 ? '<button class="btn" data-act="onbNext">التالي</button>' : ''}
+      ${o.step === 'login' ? '<button class="btn ghost" data-act="onbHome">رجوع</button>' : o.step > 1 ? '<button class="btn ghost" data-act="onbBack">رجوع</button>' : ''}
+      ${o.step !== 'login' && o.step < 3 ? '<button class="btn" data-act="onbNext">التالي</button>' : ''}
     </div></section>`);
   const n = $('#nm'); if (n) { n.focus(); n.addEventListener('keydown', (e) => { if (e.key === 'Enter') ACT.onbNext(); }); }
 }
@@ -1380,11 +1407,24 @@ function renderSettings() {
   ${tgCard(false)}
   ${Remote.on ? '' : `<section class="card"><h3>تجربة التطبيق</h3><p class="small muted">البيانات محفوظة في هذا الجهاز مؤقتاً. بدّلي بين الواجهتين لتجربة الدورة كاملة.</p>
     <div class="seg"><button class="${!isTeacher() ? 'on' : ''}" data-act="role" data-v="student">واجهة الحافظة</button><button class="${isTeacher() ? 'on' : ''}" data-act="role" data-v="teacher">واجهة المعلمة</button></div></section>`}
+  ${Remote.on ? loginCard() : ''}
   <details class="card more"><summary>الحساب على هذا الجهاز</summary>
-    ${Remote.on ? '<p class="small muted">بياناتكِ محفوظة في قاعدة البيانات ومربوطة بهذا الجهاز والمتصفح. يُرجى عدم مسح بيانات المتصفح حتى لا يضيع حسابكِ.</p>' : ''}
+    ${Remote.on ? (Remote.hasLogin ? '<p class="small muted">يمكنكِ الخروج والرجوع في أي وقت ومن أي جهاز برقم جوالكِ ورمزكِ السري، وتبقى تسميعاتكِ وحفظكِ كما هي.</p>' : '<p class="small" style="color:var(--bad)">لم تحفظي رمز الدخول بعد. احفظيه أولاً من «الدخول من أي جهاز» حتى تستطيعي الرجوع إلى حسابكِ.</p>') : ''}
     <button class="btn ghost block" data-act="reset" style="border-color:var(--bad);color:var(--bad)">${Remote.on ? 'اخرجي من الحساب على هذا الجهاز' : 'امسحي بيانات هذا الجهاز'}</button>
     <div id="resetBox"></div></details>`);
 }
+function loginCard() {
+  const ph = ((Remote.auth || LS.get('auth', null))?.user?.email || '').split('@')[0];
+  if (Remote.hasLogin) return `<section class="card"><h3>الدخول من أي جهاز</h3><p class="small muted">✓ حسابكِ محمي. ادخلي من أي جهاز برقم <b dir="ltr">${esc(showPhone('+' + ph))}</b> ورمزكِ السري.</p>
+    <details><summary class="small">تغيير الرمز السري</summary><input id="pin1" class="inp code" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" aria-label="الرمز السري الجديد"><button class="btn block" style="margin-top:10px" data-act="saveLogin" data-v="change">غيّري الرمز</button></details></section>`;
+  return `<section class="card" style="border-color:var(--gold)"><h3>الدخول من أي جهاز</h3>
+    <p class="small muted">احفظي رقم جوالكِ ورمزاً سرياً من ٦ أرقام، لتدخلي إلى حسابكِ إن غيّرتِ جوالكِ أو خرجتِ منه.</p>
+    <label class="lbl" for="lgph">رقم الجوال</label><input id="lgph" class="inp" type="tel" inputmode="tel" dir="ltr" style="text-align:right" value="${esc(showPhone(S.phone))}" placeholder="05xxxxxxxx">
+    <label class="lbl" for="pin1">رمز سري (٦ أرقام)</label><input id="pin1" class="inp code" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+    <label class="lbl" for="pin2">أعيدي كتابة الرمز</label><input id="pin2" class="inp code" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
+    <button class="btn block" style="margin-top:12px" data-act="saveLogin">احفظي رمز الدخول</button></section>`;
+}
+const digits = (v) => String(v || '').replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '');
 function renderAbout() {
   $$('#tabs a').forEach((a) => a.classList.remove('on'));
   view(`<section class="card dua">
@@ -1423,6 +1463,37 @@ const ACT = {
     onb.err = ''; onb.step++; renderOnboard();
   },
   onbBack: () => { onb.err = ''; onb.step--; renderOnboard(); },
+  onbLogin: () => { onb.err = ''; onb.step = 'login'; renderOnboard(); },
+  onbHome: () => { onb.err = ''; onb.step = 1; renderOnboard(); },
+  doLogin: async (el) => {
+    onb.phone = $('#lph').value.trim(); const ph = normPhone(onb.phone), pin = digits($('#lpin').value);
+    if (!ph) { onb.err = 'اكتبي رقم الجوال هكذا: 05xxxxxxxx'; renderOnboard(); return; }
+    if (pin.length !== 6) { onb.err = 'الرمز السري ٦ أرقام.'; renderOnboard(); return; }
+    el.disabled = true;
+    try { await Remote.login(ph, pin); await Remote.pull(); }
+    catch (e) { onb.err = e.message === 'bad' ? 'الرقم أو الرمز غير صحيح.' : 'تعذّر الاتصال. تأكدي من الإنترنت وحاولي مرة أخرى.'; renderOnboard(); return; }
+    if (!S.profile) { onb.err = 'لم نجد بيانات لهذا الحساب.'; renderOnboard(); return; }
+    S.phone = ph; save(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; toast('أهلاً بعودتكِ يا ' + S.profile.name); location.hash = 'home'; route();
+  },
+  saveLogin: async (el) => {
+    const change = el.dataset.v === 'change';
+    const ph = change ? '+' + (Remote.auth || LS.get('auth', null)).user.email.split('@')[0] : normPhone($('#lgph').value.trim());
+    const pin = digits($('#pin1').value);
+    if (!ph) { toast('اكتبي رقم الجوال هكذا: 05xxxxxxxx'); return; }
+    if (pin.length !== 6) { toast('الرمز السري ٦ أرقام.'); return; }
+    if (!change && pin !== digits($('#pin2').value)) { toast('الرمزان غير متطابقين.'); return; }
+    if (/^(\d)\1{5}$|^123456$|^654321$/.test(pin)) { toast('اختاري رمزاً أصعب من هذا.'); return; }
+    el.disabled = true;
+    try { await Remote.setLogin(ph, pin); }
+    catch (e) {
+      el.disabled = false;
+      const m = String(e.message);
+      toast(/already|registered|exists/i.test(m) ? 'هذا الرقم مربوط بحساب آخر. ادخلي به من «عندي حساب» بعد الخروج.' : m === 'confirm' ? 'الحفظ يحتاج تفعيلاً من إدارة مَثاني.' : 'تعذّر الحفظ. حاولي مرة أخرى.');
+      return;
+    }
+    if (!S.phone) { S.phone = ph; save(); Remote.savePhone(ph).catch(() => {}); }
+    toast(change ? 'تغيّر الرمز السري' : 'حُفظ رمز الدخول. احفظيه في مكان آمن'); renderSettings();
+  },
   onbRole: (el) => { onb.role = el.dataset.v; onb.err = ''; renderOnboard(); },
   gkind: (el) => { $$('[data-act="gkind"]').forEach((b) => b.classList.toggle('on', b === el)); },
   join: async (el) => {
@@ -1595,9 +1666,14 @@ const ACT = {
     if (r === 'student' && g && !g.members.some((m) => m.id === me().id)) g.members.push({ id: me().id, name: me().name });
     save(); toast(r === 'teacher' ? 'انتقلتِ إلى واجهة المعلمة' : 'انتقلتِ إلى واجهة الحافظة'); renderSettings();
   },
-  reset: () => { $('#resetBox').innerHTML = '<div class="card" style="margin-top:10px;border-color:var(--bad)"><p><b>متأكدة؟</b> سيُحذف كل ما في هذا الجهاز: الاسم والحلقة والتسميعات.</p><div class="grid2"><button class="btn ghost" data-act="resetNo">لا</button><button class="btn warn" data-act="resetYes">امسحي</button></div></div>'; },
+  reset: () => {
+    const msg = !Remote.on ? '<b>متأكدة؟</b> سيُحذف كل ما في هذا الجهاز: الاسم والحلقة والتسميعات.'
+      : Remote.hasLogin ? '<b>تخرجين من الحساب؟</b> تبقى تسميعاتكِ وحفظكِ محفوظة، وترجعين إليها برقم جوالكِ ورمزكِ السري.'
+      : '<b>انتبهي:</b> لم تحفظي رمز الدخول، فلن تستطيعي الرجوع إلى هذا الحساب بعد الخروج.';
+    $('#resetBox').innerHTML = `<div class="card" style="margin-top:10px;border-color:var(--bad)"><p>${msg}</p><div class="grid2"><button class="btn ghost" data-act="resetNo">لا</button><button class="btn warn" data-act="resetYes">${Remote.on ? 'اخرجي' : 'امسحي'}</button></div></div>`;
+  },
   resetNo: () => { $('#resetBox').innerHTML = ''; },
-  resetYes: async () => { for (const x of S.subs) await AudioStore.del(x.id); S = fresh(); save(); if (Remote.on) { LS.set('auth', null); Remote.auth = null; } applyLook(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = ''; route(); }
+  resetYes: async () => { const keepLook = S.settings; if (!Remote.on || !Remote.hasLogin) for (const x of S.subs) await AudioStore.del(x.id); S = fresh(); S.settings = keepLook; save(); if (Remote.on) { LS.set('auth', null); Remote.auth = null; } applyLook(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = ''; route(); }
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
