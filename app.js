@@ -201,7 +201,12 @@ const Remote = {
     return r.ok ? await r.blob() : null;
   },
   async grade(id, grade) { await this.q(`dn_submissions?id=eq.${id}`, 'PATCH', { grade, status: 'graded', graded_at: new Date().toISOString() }, 'return=minimal'); },
-  async saveGroup(id, patch) { await this.q(`dn_groups?id=eq.${id}`, 'PATCH', patch, 'return=minimal'); }
+  async saveGroup(id, patch) { await this.q(`dn_groups?id=eq.${id}`, 'PATCH', patch, 'return=minimal'); },
+  /* حذف الحلقة: تخرج الحافظات منها تلقائياً (group_id يصبح فارغاً) وتبقى تسميعاتهن */
+  async deleteGroup(id) {
+    const rows = await this.q(`dn_groups?id=eq.${id}&teacher_id=eq.${this.uid}`, 'DELETE', undefined, 'return=representation');
+    if (!rows || !rows.length) throw new Error('policy');
+  }
 };
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : uid());
 const netErr = () => toast('تعذّر الاتصال بالخادم. تأكدي من اتصال الإنترنت وحاولي مرة أخرى.');
@@ -1345,7 +1350,10 @@ function halaqaBody(kind, g) {
       <label class="lbl" for="wh">وقت تذكير الورد اليومي في تيليجرام</label>
       <select id="wh" class="inp">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === (g.remindHour ?? 17) ? 'selected' : ''}>${hourLabel(h)}</option>`).join('')}</select>
       <label class="lbl" for="wq">سؤال التدبر للورد (اختياري)</label><textarea id="wq" class="inp" placeholder="سؤال يظهر للحافظات في تبويب التدبر لآيات الورد">${esc(g.question || '')}</textarea>
-      <button class="btn block" style="margin-top:12px" data-act="saveWird">احفظي الورد</button></section>`;
+      <button class="btn block" style="margin-top:12px" data-act="saveWird">احفظي الورد</button></section>
+      <details class="card more"><summary>حذف الحلقة</summary>
+        <p class="small muted">يُلغى رمز الحلقة وتخرج منها كل الحافظات، وتبقى تسميعاتهن وحفظهن محفوظة في حساباتهن.</p>
+        <button class="btn warn block" data-act="delGroup">حذف حلقة «${esc(g.name)}»</button></details>`;
   } else if (kind === 'comps' && !isTeacher()) {
     const cs = compsFor(g, false);
     body = cs.length ? renderCompsInto(cs, false) : '<div class="empty">لا توجد منافسات حالياً. ستظهر هنا حين تبدأ المعلمة منافسة.</div>';
@@ -1747,6 +1755,20 @@ const ACT = {
     const grade = { score: scoreOf(x), counts: gr.counts, words: [...gr.words], rules: [...gr.rules], note: gr.note, at: Date.now() };
     if (Remote.on) { try { await Remote.grade(x.id, grade); } catch { netErr(); return; } }
     x.grade = grade; x.status = 'graded'; save(); closeSheet(); toast('اعتمدتِ التقييم'); renderHalaqa();
+  },
+  delGroup: () => {
+    const g = myGroup(); if (!g) return;
+    openSheet(`<h3>حذف حلقة «${esc(g.name)}»؟</h3><p class="muted">لا يمكن التراجع عن الحذف. ستخرج كل الحافظات من الحلقة ويتوقف رمزها <b>${esc(g.code || '')}</b>.</p>
+      <div class="grid2"><button class="btn ghost" data-act="close">لا</button><button class="btn warn" data-act="delGroupYes">نعم، احذفيها</button></div>`);
+  },
+  delGroupYes: async (el) => {
+    const g = myGroup(); if (!g) return; el.disabled = true;
+    if (Remote.on) {
+      try { await Remote.deleteGroup(g.id); }
+      catch (e) { el.disabled = false; toast(e.message === 'policy' ? 'الحذف يحتاج تفعيلاً من إدارة مَثاني.' : 'تعذّر الحذف. حاولي مرة أخرى.'); return; }
+      Remote.saveProfile({ group_id: null }).catch(() => {});
+    }
+    delete S.groups[g.id]; me().gid = null; save(); closeSheet(); toast('حُذفت الحلقة'); go('halaqa');
   },
   saveWird: async () => {
     const g = myGroup(), s = +$('#ws').value, max = sura(s).a.length;

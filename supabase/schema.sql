@@ -61,6 +61,7 @@ $$ select group_id from dn_profiles where id = auth.uid() $$;
 create policy dn_groups_read on public.dn_groups for select using (teacher_id = auth.uid() or id = public.dn_my_group());
 create policy dn_groups_insert on public.dn_groups for insert with check (teacher_id = auth.uid());
 create policy dn_groups_update on public.dn_groups for update using (teacher_id = auth.uid());
+create policy dn_groups_delete on public.dn_groups for delete using (teacher_id = auth.uid());
 
 -- الملفات الشخصية: الحافظة تشوف نفسها، والمعلمة تشوف حافظات حلقتها
 create policy dn_profiles_read on public.dn_profiles for select using (id = auth.uid() or public.dn_is_teacher(group_id));
