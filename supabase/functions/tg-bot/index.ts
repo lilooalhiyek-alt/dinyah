@@ -226,6 +226,7 @@ async function hourly(force?: string) {
   out.reminders = await reminders(force === "reminders" ? null : h);
   if ((dow === 4 && h === 20) || force === "weekly") out.weekly = await weekly();
   if (h === 9 || force === "renewals") out.renewals = await renewals();
+  if ((now.getUTCDate() === 1 && h === 9) || force === "monthly") out.monthly = await monthly();
   out.competitions = await competitions();
   return out;
 }
@@ -277,8 +278,52 @@ async function weekly() {
       top.length ? `الأكثر مداومة: ${top.map((p: any) => esc(p.name)).join("، ")}` : "",
       low.length ? `تحتاج إلى متابعة في الحفظ: ${low.map((p: any) => esc(p.name)).join("، ")}` : "",
       idle.length ? `لم تُسمّع هذا الأسبوع: ${idle.map((p: any) => esc(p.name)).join("، ")}` : "",
+      gradesList(ms, subs),
     ].filter(Boolean);
-    await send(t.telegram_chat_id, L.join("\n"), openBtn("افتحي الحلقة"));
+    await send(t.telegram_chat_id, L.join("\n").slice(0, 4000), openBtn("افتحي الحلقة"));
+    n++;
+  }
+  return n;
+}
+
+// قائمة درجات كل حافظة مرتبة (متوسط التقييمات في الفترة)
+function gradesList(ms: any[], subs: any[]) {
+  const rows = ms.map((p: any) => {
+    const mine = subs.filter((s: any) => s.user_id === p.id);
+    const sc = mine.map((s: any) => s.grade?.score).filter((x: any) => typeof x === "number");
+    return { name: p.name, n: mine.length, avg: sc.length ? Math.round(sc.reduce((a: number, b: number) => a + b, 0) / sc.length) : null };
+  }).filter((r) => r.avg !== null).sort((a, b) => b.avg! - a.avg!);
+  if (!rows.length) return "";
+  return "\n<b>درجات الحافظات:</b>\n" + rows.map((r, i) => `${AR(i + 1)}. ${esc(r.name)} — ${AR(r.avg!)} (${gradeWord(r.avg!)}) · ${AR(r.n)} ${r.n === 1 ? "تسميع" : "تسميعات"}`).join("\n");
+}
+
+// تقرير شهري بدرجات كل الحافظات (يُرسل صباح أول يوم من الشهر عن الشهر الماضي)
+async function monthly() {
+  const r = riyadh(); const end = new Date(Date.UTC(r.getUTCFullYear(), r.getUTCMonth(), 1) - 3 * 3600_000);
+  const startR = new Date(Date.UTC(r.getUTCFullYear(), r.getUTCMonth() - 1, 1)); const start = new Date(startR.getTime() - 3 * 3600_000);
+  const monthName = startR.toLocaleDateString("ar-SA", { month: "long", year: "numeric", timeZone: "UTC" });
+  const groups = await db("dn_groups?select=id,name,teacher_id");
+  let n = 0;
+  for (const g of groups) {
+    const t = await one(`dn_profiles?id=eq.${g.teacher_id}&select=telegram_chat_id`);
+    if (!t?.telegram_chat_id) continue;
+    const ms = await db(`dn_profiles?group_id=eq.${g.id}&role=eq.student&select=id,name`);
+    const subs = await db(`dn_submissions?group_id=eq.${g.id}&created_at=gte.${start.toISOString()}&created_at=lt.${end.toISOString()}&select=user_id,status,grade`);
+    const by = new Set(subs.map((s: any) => s.user_id));
+    const idle = ms.filter((p: any) => !by.has(p.id));
+    const waiting = ms.filter((p: any) => by.has(p.id) && !subs.some((s: any) => s.user_id === p.id && typeof s.grade?.score === "number"));
+    const scores = subs.map((s: any) => s.grade?.score).filter((x: any) => typeof x === "number");
+    const avg = scores.length ? Math.round(scores.reduce((a: number, b: number) => a + b, 0) / scores.length) : null;
+    const L = [
+      `📅 <b>التقرير الشهري — ${esc(g.name)}</b>`,
+      `شهر ${monthName}`,
+      `عدد التسميعات: ${AR(subs.length)}${avg !== null ? ` · متوسط الحلقة: ${AR(avg)} (${gradeWord(avg)})` : ""}`,
+      gradesList(ms, subs) || "\nلا توجد تقييمات في هذا الشهر.",
+      waiting.length ? `\nبانتظار التقييم: ${waiting.map((p: any) => esc(p.name)).join("، ")}` : "",
+      idle.length ? `\nلم تُسمّع هذا الشهر: ${idle.map((p: any) => esc(p.name)).join("، ")}` : "",
+      "\nيمكنكِ إعادة توجيه هذه الرسالة إلى مجموعة الحلقة 🌿",
+    ].filter(Boolean);
+    await send(t.telegram_chat_id, L.join("\n").slice(0, 4000), openBtn("افتحي التقارير"));
     n++;
   }
   return n;
