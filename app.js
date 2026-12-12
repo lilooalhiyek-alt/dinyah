@@ -357,7 +357,7 @@ function mastery(subs) {
 const rangeLabel = (s, f, t) => `سورة ${sura(s).name} · ${f === t ? 'الآية ' + AR(f) : 'الآيات ' + AR(f) + ' – ' + AR(t)}`;
 
 /* ---------- التوجيه ---------- */
-const ROUTES = { home: renderHome, mushaf: renderMushaf, recite: renderRecite, halaqa: renderHalaqa, settings: renderSettings, comps: () => renderSub('comps'), reports: () => renderSub('reports'), invite: () => renderSub('invite'), about: renderAbout };
+const ROUTES = { home: renderHome, mushaf: renderMushaf, recite: renderRecite, halaqa: renderHalaqa, settings: renderSettings, comps: () => renderSub('comps'), reports: () => renderSub('reports'), invite: () => renderSub('invite'), about: renderAbout, recs: renderRecs };
 function route() {
   if (!Q) return;
   closeSheet();
@@ -406,7 +406,7 @@ function drawerHTML() {
       <button class="icon-btn" data-act="drawerClose" aria-label="إغلاق القائمة">✕</button></div>
     ${DRAWER_EXTRA[r] ? `<div class="dsec">${DRAWER_EXTRA[r]()}</div>` : ''}
     <nav class="dsec">
-      ${link('home', 'home', 'الرئيسية')}${link('mushaf', 'mushaf', 'المصحف')}${link('recite', 'recite', 'التسميع')}${link('halaqa', 'halaqa', t ? 'الحلقة والتقييم' : 'حلقتي')}
+      ${link('home', 'home', 'الرئيسية')}${link('mushaf', 'mushaf', 'المصحف')}${link('recite', 'recite', 'التسميع')}${link('recs', 'recite', 'تسجيلاتي')}${link('halaqa', 'halaqa', t ? 'الحلقة والتقييم' : 'حلقتي')}
       ${g ? link('comps', 'comps', 'المنافسات') : ''}
       ${t && g ? link('reports', 'reports', 'تقارير الحافظات') + link('invite', 'invite', 'دعوة الحافظات') : ''}
     </nav>
@@ -997,6 +997,7 @@ function onFollow(m) {
   const errs0 = rc.marks.filter((c) => c === 'err').length;
   m.marks.forEach((x, i) => { const c = MARK_CLS[x[0]]; if (c) rc.marks[Follow.tok(i, ws.length)] = c; });
   if (rc.marks.filter((c) => c === 'err').length > errs0) Fx.err();
+  if (m.heard !== rc.lastHeard || m.ptr !== rc.lastPtr) { rc.lastHeard = m.heard; rc.lastPtr = m.ptr; (rc.dbg = rc.dbg || []).push([m.audioSec, m.ptr, m.heard, m.ms]); if (rc.dbg.length > 1500) rc.dbg.splice(0, 300); }
   if (pos > rc.pos) { rc.pos = pos; refreshPanel(); }
   const en = $('#errN'); if (en) en.textContent = nb(errCount());
   const cur = m.marks[m.ptr], note = $('#liveNote');
@@ -1086,6 +1087,7 @@ function renderRecite() {
   /* بعد الإنهاء: نعرض النتيجة وحدها (الاستماع والإرسال)، بلا نموذج اختيار المقطع */
   if (rc.state === 'review' || rc.state === 'sent') {
     view(`<div class="row between" style="align-items:center"><h1>نتيجة التسميع</h1><a class="btn ghost sm" href="#mushaf">المصحف ‹</a></div>
+    <p class="small" style="margin:-4px 0 8px">✓ حُفظ هذا التسجيل في <a href="#recs">تسجيلاتي</a>.</p>
     <p class="muted" style="margin-top:-6px">${esc(rangeLabel(rc.s, Math.max(1, rc.from), rc.to))}</p>
     <section class="card">${recBox}</section>`);
     if (rc.state === 'review') { if (!LINES) loadLines(); else { fitPanel(); document.fonts?.ready.then(() => fitPanel()); } }
@@ -1131,7 +1133,17 @@ function autoSummary() {
     <p class="small" style="margin:4px 0">${n || au.hes.length ? `كلمات ناقصة: ${AR(au.omit.length)} · كلمات مُبدلة: ${AR(au.sub.length)} · تردد: ${AR(au.hes.length)}` : 'لم تُلحَظ كلمات ناقصة ولا مُبدلة، ما شاء الله.'}</p>
     <p class="small muted" style="margin:0">تسمع الحروف فقط، لا الحركات ولا أحكام التجويد، والمعلمة تراجعها بالاستماع.</p></div>`;
 }
-function setBlob(b) { if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
+const RECS_MAX = 30;
+async function keepRec(b) {
+  const id = 'r_' + newId();
+  const item = { id, s: rc.s, from: rc.from, to: rc.to, type: rc.type, at: Date.now(), dur: rc.dur || 0, marks: (rc.marks || []).slice(), hints: (rc.hints || []).map((h) => h.k), errs: errCount(), mime: b.type || 'audio/webm', size: b.size, dbg: (rc.dbg || []).slice(-1500) };
+  rc.dbg = []; rc.lastHeard = null; rc.lastPtr = null;
+  S.recs = (S.recs || []).concat([{ ...item, dbg: undefined }]);
+  try { await AudioStore.put(id, b); await AudioStore.put(id + ':log', new Blob([JSON.stringify(item)], { type: 'application/json' })); } catch { /* مساحة الجهاز */ }
+  while (S.recs.length > RECS_MAX) { const old = S.recs.shift(); AudioStore.del(old.id); AudioStore.del(old.id + ':log'); }
+  save();
+}
+function setBlob(b) { keepRec(b); if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
   if (rc.fromMushaf) { rc.fromMushaf = false; history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
 async function startRec() {
   rc.err = ''; Fx.unlock(); Fx.click(true);
@@ -1526,6 +1538,33 @@ function loginCard() {
     <button class="btn block" style="margin-top:12px" data-act="saveLogin">احفظي رمز الدخول</button></section>`;
 }
 const digits = (v) => String(v || '').replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '');
+let recOpen = null, recUrl = null;
+function renderRecs() {
+  if (recUrl) { URL.revokeObjectURL(recUrl); recUrl = null; }
+  const list = (S.recs || []).slice().reverse();
+  if (recOpen) { const it = list.find((x) => x.id === recOpen); if (it) return renderRecOne(it); recOpen = null; }
+  view(`<h1>تسجيلاتي</h1><p class="muted" style="margin-top:-6px">كل تسميع تنهينه يُحفظ هنا تلقائياً على جهازكِ (آخر ${AR(RECS_MAX)} تسجيلاً).</p>
+    ${list.length ? list.map((x) => `<button class="card item sitem" data-act="recOpen" data-v="${x.id}" style="width:100%">
+      <b>${esc(rangeLabel(x.s, Math.max(1, x.from), x.to))}</b>
+      <span class="small muted">${new Date(x.at).toLocaleString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })} · ${fmtDur(x.dur)}${x.type === 0 ? '' : ` · ${x.errs ? `⚠ ${AR(x.errs)} ملاحظة` : '✓ بلا ملاحظات'}`}</span></button>`).join('')
+      : '<div class="empty">لا توجد تسجيلات بعد. اضغطي «سمّعي» في صفحة المصحف وابدئي.</div>'}`);
+}
+async function renderRecOne(it) {
+  const keep = { s: rc.s, from: rc.from, to: rc.to, marks: rc.marks, hints: rc.hints, type: rc.type, pos: rc.pos, peek: rc.peek };
+  Object.assign(rc, { s: it.s, from: it.from, to: it.to, marks: it.marks || [], hints: (it.hints || []).map((k) => ({ k })), type: it.type, pos: 1e9, peek: false });
+  const panel = recitePanel(true);
+  Object.assign(rc, keep);
+  view(`<div class="row between" style="align-items:center"><h1 style="margin:0">${esc(sura(it.s).name)}</h1><button class="btn ghost sm" data-act="recBack">‹ تسجيلاتي</button></div>
+    <p class="muted">${esc(rangeLabel(it.s, Math.max(1, it.from), it.to))} · ${new Date(it.at).toLocaleString('ar-SA', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}</p>
+    <section class="card"><audio id="recAu" controls style="width:100%"></audio><p class="small muted" id="recMiss" hidden>تعذّر العثور على الصوت في هذا الجهاز.</p></section>
+    <section class="card">${panel}</section>
+    <div class="grid2"><button class="btn ghost" data-act="recDl" data-v="${it.id}">تنزيل التسجيل</button><button class="btn ghost" data-act="recDel" data-v="${it.id}">حذف</button></div>
+    <p class="small muted" style="margin-top:10px">إذا لاحظتِ خطأً في المتابعة التلقائية، نزّلي التسجيل وأرسليه للمطوّرة مع الملاحظة.</p>`);
+  if (!LINES) loadLines(); else { fitPanel(); document.fonts?.ready.then(() => fitPanel()); }
+  const b = await AudioStore.get(it.id), au = $('#recAu');
+  if (!au) return;
+  if (b) { recUrl = URL.createObjectURL(b); au.src = recUrl; } else { au.hidden = true; $('#recMiss').hidden = false; }
+}
 function renderAbout() {
   $$('#tabs a').forEach((a) => a.classList.remove('on'));
   view(`<section class="card dua">
@@ -1645,6 +1684,22 @@ const ACT = {
   startWird: () => { const w = wird(); S.page = ayahPage(w.s, w.from); S.settings.mode = 'first'; peek = new Set(); save(); go('mushaf'); },
   pg: (el) => turnPage(+el.dataset.d),
   search: () => openSearch(),
+  recOpen: (el) => { recOpen = el.dataset.v; renderRecs(); window.scrollTo(0, 0); },
+  recBack: () => { recOpen = null; renderRecs(); },
+  recDl: async (el) => {
+    const id = el.dataset.v, it = (S.recs || []).find((x) => x.id === id), b = await AudioStore.get(id);
+    if (!b || !it) { toast('الصوت غير موجود في هذا الجهاز'); return; }
+    const ext = /mp4|m4a|aac/.test(b.type) ? 'm4a' : /ogg/.test(b.type) ? 'ogg' : 'webm';
+    const name = `mathani-${it.s}-${Math.max(1, it.from)}-${it.to}-${new Date(it.at).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.${ext}`;
+    const log = await AudioStore.get(id + ':log');
+    const files = [new File([b], name, { type: b.type })].concat(log ? [new File([log], name.replace(/\.\w+$/, '.json'), { type: 'application/json' })] : []);
+    try { if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title: 'تسجيل من مَثاني' }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    files.forEach((f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); });
+  },
+  recDel: async (el) => {
+    const id = el.dataset.v; S.recs = (S.recs || []).filter((x) => x.id !== id); save();
+    AudioStore.del(id); AudioStore.del(id + ':log'); recOpen = null; toast('حُذف التسجيل'); renderRecs();
+  },
   openReview: () => go('recite'),
   goAyah: (el) => {
     const [x, a] = el.dataset.k.split(':').map(Number);
@@ -1808,7 +1863,7 @@ const ACT = {
   vib: (el) => { S.settings.vib = +el.dataset.v; save(); Fx.haptic(); renderSettings(); },
   errSnd: (el) => { S.settings.errSnd = el.dataset.v === '1'; save(); if (S.settings.errSnd) { Fx.unlock(); Fx.beep(); } renderSettings(); },
   resetNo: () => { $('#resetBox').innerHTML = ''; },
-  resetYes: async () => { const keepLook = S.settings; if (!Remote.on || !Remote.hasLogin) for (const x of S.subs) await AudioStore.del(x.id); S = fresh(); S.settings = keepLook; save(); if (Remote.on) { LS.set('auth', null); Remote.auth = null; } applyLook(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = ''; route(); }
+  resetYes: async () => { const keepLook = S.settings; if (!Remote.on || !Remote.hasLogin) for (const x of S.subs) await AudioStore.del(x.id); const keepRecs = Remote.on && Remote.hasLogin ? S.recs : null; S = fresh(); S.settings = keepLook; if (keepRecs) S.recs = keepRecs; save(); if (Remote.on) { LS.set('auth', null); Remote.auth = null; } applyLook(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = ''; route(); }
 };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
