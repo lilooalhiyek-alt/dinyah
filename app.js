@@ -1954,9 +1954,17 @@ const ACT = {
   resetNo: () => { $('#resetBox').innerHTML = ''; },
   resetYes: async () => { const keepLook = S.settings; if (!Remote.on || !Remote.hasLogin) for (const x of S.subs) await AudioStore.del(x.id); const keepRecs = Remote.on && Remote.hasLogin ? S.recs : null; S = fresh(); S.settings = keepLook; if (keepRecs) S.recs = keepRecs; save(); if (Remote.on) { LS.set('auth', null); Remote.auth = null; } applyLook(); onb = { step: 1, name: '', phone: '', role: 'student', err: '' }; location.hash = ''; route(); }
 };
+const BUSY = new Set();
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
-  if (el) { if (el.disabled) return; e.preventDefault(); ACT[el.dataset.act]?.(el, e); return; }
+  if (el) {
+    if (el.disabled) return; e.preventDefault();
+    /* منع الضغط المكرر: الأمر الذي ما زال يعمل (مثل إنشاء الحلقة) لا يُنفَّذ مرة ثانية حتى ينتهي */
+    const a = el.dataset.act; if (BUSY.has(a)) return;
+    const r = ACT[a]?.(el, e);
+    if (r && typeof r.then === 'function') { BUSY.add(a); el.classList.add('busy'); el.setAttribute('aria-busy', 'true'); r.finally(() => { BUSY.delete(a); el.classList.remove('busy'); el.removeAttribute('aria-busy'); }); }
+    return;
+  }
   if (e.target.id === 'sheet') closeSheet();
 });
 document.addEventListener('keydown', (e) => {
