@@ -467,6 +467,7 @@ function renderOnboard() {
     <div class="sizes">${SIZE_NAMES.map((n, i) => `<button data-act="size" data-v="${i}" class="${st.size === i ? 'on' : ''}" style="font-size:${14 + i * 3}px">${n}</button>`).join('')}</div>
     <button class="toggle ${st.hc ? 'on' : ''}" data-act="hc" style="min-height:60px">${st.hc ? '✓ ' : ''}تباين عالي (أبيض على أسود)</button>
     <p class="onb-basmala">بسم الله، توكلتُ على الله</p>
+    <p class="small muted" style="text-align:center">مَثاني تطبيق مجاني وغير ربحي لحلقات التحفيظ النسائية · <a href="privacy.html">الخصوصية</a></p>
     ${Remote.on ? '<button class="btn ghost block" data-act="onbLogin" style="margin-top:14px">عندي حساب في مَثاني، أريد الدخول</button>' : ''}`;
   } else if (o.step === 'login') {
     body = `<h1>الدخول إلى حسابكِ</h1>
@@ -477,7 +478,8 @@ function renderOnboard() {
     <input id="lpin" class="inp code" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" aria-label="الرمز السري">
     ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}
     <button class="btn block" data-act="doLogin">ادخلي</button>
-    <p class="small muted" style="margin-top:10px">نسيتِ الرمز؟ اطلبي من معلمتكِ التواصل مع إدارة مَثاني.</p>`;
+    <p class="small muted" style="margin-top:10px">نسيتِ الرمز؟ اطلبي من معلمتكِ التواصل مع إدارة مَثاني.</p>
+    <p class="small muted">الرمز السري خاص بمَثاني فقط. لا نطلب أبداً كلمة مرور بريدكِ أو أي حساب آخر، ولا بيانات بنكية. <a href="privacy.html">الخصوصية</a></p>`;
   } else if (o.step === 2) {
     body = `<h1>اسمكِ الكريم</h1>
     <p class="muted">لا نحتاج بريداً إلكترونياً ولا كلمة مرور.</p>
