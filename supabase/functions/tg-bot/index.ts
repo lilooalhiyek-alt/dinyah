@@ -23,7 +23,7 @@ const shareBtn = { keyboard: [[{ text: "📱 مشاركة رقم جوالي لر
 const noKb = { remove_keyboard: true };
 // آخر ٩ أرقام تكفي للمطابقة (٠٥xxxxxxxx = 9665xxxxxxxx = +9665xxxxxxxx)
 const phoneKey = (v: string) => String(v ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(-9);
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-dn-secret", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-dn-secret, x-dn-job, authorization, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 
 // ---------- أدوات ----------
 async function tg(method: string, body: Record<string, unknown>) {
@@ -170,8 +170,44 @@ async function onSubmitted(id: string) {
     meta.dur ? `المدة: ${durTxt(meta.dur)}` : "",
     meta.practice ? `تدرّبت قبله ${AR(meta.practice)} ${meta.practice === 1 ? "مرة" : "مرات"}` : "تدرّبت قبله: لا",
     `التلميحات: ${hints ? AR(hints) : "لا شيء"}`,
+    autoLine(meta.auto),
   ].filter(Boolean);
+  // التسجيل نفسه مع التقرير، حتى تستمع المعلمة من تيليجرام مباشرة
+  if (s.audio_path) {
+    try {
+      const a = await fetch(`${SB}/storage/v1/object/dn-audio/${s.audio_path}`, { headers: AUTH });
+      if (a.ok) {
+        const mime = a.headers.get("content-type") || "audio/webm";
+        const blob = await a.blob();
+        if (blob.size && blob.size < 45_000_000) {
+          const voiceOk = /ogg|mp4|m4a|aac|mpeg|mp3/.test(mime);
+          const ext = /mp4|m4a|aac/.test(mime) ? "m4a" : /ogg/.test(mime) ? "ogg" : /mpeg|mp3/.test(mime) ? "mp3" : "webm";
+          const out = new FormData();
+          out.append("chat_id", String(t.telegram_chat_id));
+          out.append("caption", lines.join("\n").slice(0, 1000));
+          out.append("parse_mode", "HTML");
+          out.append("reply_markup", JSON.stringify(openBtn("قيّمي في التطبيق")));
+          if (meta.dur) out.append("duration", String(Math.round(meta.dur)));
+          out.append(voiceOk ? "voice" : "document", new Blob([await blob.arrayBuffer()], { type: mime }), `${(p?.name ?? "tasmee").replace(/\s+/g, "-")}-${s.surah}-${s.from_ayah}-${s.to_ayah}.${ext}`);
+          const r = await (await fetch(`${TG}/${voiceOk ? "sendVoice" : "sendDocument"}`, { method: "POST", body: out })).json().catch(() => ({ ok: false }));
+          if (r.ok) return;
+          console.error("teacher audio", JSON.stringify(r));
+        }
+      } else console.error("teacher audio fetch", a.status);
+    } catch (e) { console.error("teacher audio", e); }
+  }
   await send(t.telegram_chat_id, lines.join("\n"), openBtn("استمعي وقيّمي"));
+}
+
+// سطر تقرير المتابعة التلقائية (إن وُجد)
+function autoLine(au: any) {
+  if (!au) return "";
+  const n = (x: unknown) => (Array.isArray(x) ? x.length : 0);
+  const parts = [
+    typeof au.score === "number" ? `الدقة التقريبية ${AR(Math.round(au.score))}٪` : "",
+    `ناقصة ${AR(n(au.omit))}`, `مُبدلة ${AR(n(au.sub))}`, `تردد ${AR(n(au.hes))}`,
+  ].filter(Boolean);
+  return `🤖 المتابعة التلقائية: ${parts.join(" · ")}`;
 }
 
 async function onGraded(id: string) {
@@ -296,11 +332,51 @@ async function competitions() {
   return n;
 }
 
+// ---------- تسجيلات الحافظة: نسخة دائمة في تيليجرام ----------
+// التطبيق يرسل التسجيل بعد كل تسميع، ومعه توكن الحافظة نفسها (لا أسرار في التطبيق).
+async function onRecording(req: Request) {
+  const auth = req.headers.get("authorization") ?? "";
+  const ur = await fetch(`${SB}/auth/v1/user`, { headers: { apikey: req.headers.get("apikey") ?? KEY, Authorization: auth } });
+  if (!ur.ok) return Response.json({ ok: false, why: "auth" }, { status: 401, headers: CORS });
+  const user = await ur.json();
+  const prof = await one(`dn_profiles?id=eq.${user.id}&select=name,telegram_chat_id`);
+  if (!prof?.telegram_chat_id) return Response.json({ ok: false, why: "unlinked" }, { headers: CORS });
+  const fd = await req.formData();
+  const file = fd.get("audio") as File | null;
+  if (!file || !file.size) return Response.json({ ok: false, why: "empty" }, { headers: CORS });
+  if (file.size > 45_000_000) return Response.json({ ok: false, why: "big" }, { headers: CORS });
+  const n = (k: string) => Number(fd.get(k) ?? 0);
+  const s = n("s"), f = Math.max(1, n("from")), t = n("to"), type = n("type"), dur = n("dur"), errs = n("errs");
+  const when = riyadh(new Date(n("at") || Date.now()));
+  const day = when.toLocaleDateString("ar-SA", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const hm = `${AR(when.getUTCHours() % 12 || 12)}:${AR(String(when.getUTCMinutes()).padStart(2, "0"))} ${when.getUTCHours() < 12 ? "ص" : "م"}`;
+  const notes = String(fd.get("notes") ?? "").slice(0, 600);
+  const caption = [
+    `🎙️ <b>تسميعكِ</b> — ${range(s, f, t)}`,
+    `${TYPES[type] ?? ""} · ${durTxt(dur)} · ${day} ${hm}`,
+    type === 0 ? "" : errs ? `ملاحظات المتابعة التلقائية: ${AR(errs)}` : "لم تُلحَظ أخطاء في المتابعة التلقائية ✓",
+    notes ? esc(notes) : "",
+  ].filter(Boolean).join("\n");
+  const mime = file.type || "audio/webm";
+  const voiceOk = /ogg|mp4|m4a|aac|mpeg|mp3/.test(mime);
+  const ext = /mp4|m4a|aac/.test(mime) ? "m4a" : /ogg/.test(mime) ? "ogg" : /mpeg|mp3/.test(mime) ? "mp3" : "webm";
+  const out = new FormData();
+  out.append("chat_id", String(prof.telegram_chat_id));
+  out.append("caption", caption.slice(0, 1000));
+  out.append("parse_mode", "HTML");
+  if (dur) out.append("duration", String(Math.round(dur)));
+  out.append(voiceOk ? "voice" : "document", new Blob([await file.arrayBuffer()], { type: mime }), `mathani-${s}-${f}-${t}.${ext}`);
+  const r = await (await fetch(`${TG}/${voiceOk ? "sendVoice" : "sendDocument"}`, { method: "POST", body: out })).json().catch(() => ({ ok: false }));
+  if (!r.ok) console.error("rec send", JSON.stringify(r));
+  return Response.json({ ok: !!r.ok }, { headers: CORS });
+}
+
 // ---------- نقطة الدخول ----------
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "POST") return new Response("ok");
   try {
+    if (req.headers.get("x-dn-job") === "rec") return await onRecording(req);
     if (HOOK && req.headers.get("x-telegram-bot-api-secret-token") === HOOK) {
       await onUpdate(await req.json());
       return new Response("ok");
