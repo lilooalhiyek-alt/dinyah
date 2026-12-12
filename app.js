@@ -1401,7 +1401,7 @@ function halaqaBody(kind, g) {
       ${cs.length ? renderCompsInto(cs, true) : '<div class="empty">لا توجد منافسات بعد.</div>'}`;
   } else if (kind === 'reports') {
     const ms = members(g);
-    body = `<p class="muted small">تقرير أولي محسوب من تقييمات آخر ٧ أيام. التقرير الذكي بأسلوب الحفظ المتقن يتفعّل بعد ربط الذكاء الاصطناعي.</p>
+    body = gradesCard(g) + `<p class="muted small">تقرير أولي محسوب من تقييمات آخر ٧ أيام. التقرير الذكي بأسلوب الحفظ المتقن يتفعّل بعد ربط الذكاء الاصطناعي.</p>
       ${ms.map((m) => reportCard(report(m.id), m.name)).join('') || '<div class="empty">تظهر التقارير بعد أول تقييم.</div>'}`;
   } else if (kind === 'invite') {
     const link = CONFIG.telegramBot ? `https://t.me/${CONFIG.telegramBot}?start=${g.code}` : '';
@@ -1417,6 +1417,34 @@ function halaqaBody(kind, g) {
       <div class="tg"><small>لصاحبة المشروع · قبل ٣٠ يوماً و٧ أيام من أي سداد سنوي</small>تذكير سداد سنوي: الاشتراك يتجدد قريباً.</div>`;
   }
   return body;
+}
+/* تقرير الدرجات النهائية لكل حافظة: نص واحد للنسخ أو المشاركة في واتساب */
+let rpPeriod = 7;
+function gradesText(g) {
+  const since = rpPeriod ? Date.now() - rpPeriod * 864e5 : 0;
+  const fmt = (d) => new Date(d).toLocaleDateString('ar-SA', { day: 'numeric', month: 'long' });
+  const rows = members(g).map((m) => {
+    const ss = S.subs.filter((x) => x.uid === m.id && x.gid === g.id && x.at >= since);
+    const sc = ss.filter((x) => typeof x.grade?.score === 'number').map((x) => x.grade.score);
+    return { name: m.name, n: ss.length, avg: sc.length ? Math.round(sc.reduce((a, b) => a + b, 0) / sc.length) : null };
+  });
+  const graded = rows.filter((r) => r.avg !== null).sort((a, b) => b.avg - a.avg);
+  const waiting = rows.filter((r) => r.avg === null && r.n);
+  const none = rows.filter((r) => !r.n);
+  const L = [`📊 تقرير درجات «${g.name}»`, rpPeriod ? `الفترة: ${fmt(since)} – ${fmt(Date.now())}` : 'الفترة: منذ بداية الحلقة', ''];
+  graded.forEach((r, i) => L.push(`${AR(i + 1)}. ${r.name} — ${AR(r.avg)} (${gradeWord(r.avg)}) · ${AR(r.n)} ${r.n === 1 ? 'تسميع' : 'تسميعات'}`));
+  if (waiting.length) L.push('', `بانتظار التقييم: ${waiting.map((r) => r.name).join('، ')}`);
+  if (none.length) L.push('', `لم تُسمّع في هذه الفترة: ${none.map((r) => r.name).join('، ')}`);
+  if (graded.length) L.push('', `متوسط الحلقة: ${AR(Math.round(graded.reduce((a, r) => a + r.avg, 0) / graded.length))}`);
+  L.push('', `— ${CONFIG.appName}`);
+  return L.join('\n');
+}
+function gradesCard(g) {
+  const txt = gradesText(g);
+  return `<section class="card"><h3>تقرير الدرجات النهائية</h3>
+    <div class="seg">${[[7, 'أسبوع'], [30, 'شهر'], [0, 'الكل']].map(([v, l]) => `<button class="${rpPeriod === v ? 'on' : ''}" data-act="rpPeriod" data-v="${v}">${l}</button>`).join('')}</div>
+    <pre class="rp-pre">${esc(txt)}</pre>
+    <div class="grid2"><a class="btn" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">مشاركة في واتساب</a><button class="btn ghost" data-act="rpShare">نسخ أو مشاركة</button></div></section>`;
 }
 function members(g) {
   const map = new Map();
@@ -1861,6 +1889,12 @@ const ACT = {
     const rh = +($('#wh')?.value ?? g.remindHour ?? 17);
     if (Remote.on) { try { await Remote.saveGroup(g.id, { wird: wirdV, question: q, remind_hour: rh }); } catch { netErr(); return; } }
     g.wird = wirdV; g.question = q; g.remindHour = rh; save(); toast('حُفظ الورد'); renderHalaqa();
+  },
+  rpPeriod: (el) => { rpPeriod = +el.dataset.v; renderSub('reports'); },
+  rpShare: async () => {
+    const g = myGroup(); if (!g) return; const txt = gradesText(g);
+    try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(txt); toast('نُسخ التقرير'); } catch { openSheet(`<h3>انسخي التقرير</h3><textarea class="inp" readonly rows="12">${esc(txt)}</textarea><button class="btn block" style="margin-top:10px" data-act="close">تم</button>`); }
   },
   copy: async (el) => { try { await navigator.clipboard.writeText(el.dataset.v); toast('نُسخت الرسالة'); } catch { openSheet(`<h3>انسخي الرسالة</h3><textarea class="inp" readonly>${esc(el.dataset.v)}</textarea><button class="btn block" style="margin-top:10px" data-act="close">تم</button>`); } },
   tgLink: async (el) => {
