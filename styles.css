@@ -397,3 +397,6 @@ html.dark .rf-mic.idle{color:#7fd6bf}
 
 /* تقرير الدرجات */
 .rp-pre{white-space:pre-wrap;font:inherit;font-size:.95rem;line-height:1.9;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0;max-height:50vh;overflow:auto}
+
+/* زر قيد التنفيذ */
+.busy{opacity:.6;pointer-events:none;cursor:progress}
