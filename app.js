@@ -1144,6 +1144,29 @@ async function keepRec(b) {
   try { await AudioStore.put(id, b); await AudioStore.put(id + ':log', new Blob([JSON.stringify(item)], { type: 'application/json' })); } catch { /* مساحة الجهاز */ }
   while (S.recs.length > RECS_MAX) { const old = S.recs.shift(); AudioStore.del(old.id); AudioStore.del(old.id + ':log'); }
   save();
+  recToTg(item, b);
+}
+/* نسخة دائمة من التسجيل في تيليجرام الحافظة (إن كانت رابطة تيليجرام ولم تُطفئ الخيار) */
+async function recToTg(item, b) {
+  if (!Remote.on || !CONFIG.telegramBot || S.settings.tgRecs === false || tgState.linked === false) return;
+  try {
+    await Remote.session();
+    const fd = new FormData();
+    const ext = /mp4|m4a|aac/.test(b.type) ? 'm4a' : /ogg/.test(b.type) ? 'ogg' : 'webm';
+    fd.append('audio', b, `rec.${ext}`);
+    ['s', 'from', 'to', 'type', 'dur', 'errs', 'at'].forEach((k) => fd.append(k, String(item[k] ?? 0)));
+    if (rc.auto && item.type !== 0) {
+      const a = rc.auto, parts = [];
+      if (a.omit?.length) parts.push(`كلمات ناقصة: ${AR(a.omit.length)}`);
+      if (a.sub?.length) parts.push(`كلمات مُبدلة: ${AR(a.sub.length)}`);
+      if (a.hes?.length) parts.push(`تردد: ${AR(a.hes.length)}`);
+      if (parts.length) fd.append('notes', parts.join(' · '));
+    }
+    const r = await fetch(CONFIG.supabaseUrl + '/functions/v1/tg-bot', { method: 'POST', headers: { apikey: CONFIG.supabaseAnonKey, Authorization: 'Bearer ' + Remote.auth.access_token, 'x-dn-job': 'rec' }, body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) { const x = (S.recs || []).find((y) => y.id === item.id); if (x) { x.tg = true; save(); } }
+    else if (j.why === 'unlinked') tgState.linked = false;
+  } catch { /* يبقى على الجهاز */ }
 }
 function setBlob(b) { keepRec(b); if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
   if (rc.fromMushaf) { rc.fromMushaf = false; history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
@@ -1520,6 +1543,10 @@ function renderSettings() {
     <div class="seg"><button class="${st.errSnd !== false ? 'on' : ''}" data-act="errSnd" data-v="1">مفعّل</button><button class="${st.errSnd === false ? 'on' : ''}" data-act="errSnd" data-v="0">بدون صوت</button></div>
     <p class="small muted" style="margin-top:8px">تظهر الكلمة الخاطئة بالأحمر دائماً. وفي الآيفون يعمل الاهتزاز في الإصدارات الحديثة فقط.</p></section>
   ${tgCard(false)}
+  ${Remote.on && CONFIG.telegramBot ? `<section class="card"><h3>حفظ تسجيلاتي في تيليجرام</h3>
+    <p class="small muted">بعد كل تسميع يرسل بوت مَثاني التسجيل إلى محادثتكِ في تيليجرام، فيبقى محفوظاً حتى لو غيّرتِ جوالكِ، ولا يُحذف إلا إذا حذفتِه أنتِ.</p>
+    <div class="seg"><button class="${st.tgRecs !== false ? 'on' : ''}" data-act="tgRecs" data-v="1">مفعّل</button><button class="${st.tgRecs === false ? 'on' : ''}" data-act="tgRecs" data-v="0">على الجهاز فقط</button></div>
+    ${tgState.linked === false ? '<p class="small" style="margin-top:8px;color:var(--gold)">يحتاج ربط تيليجرام أولاً (البطاقة التي فوق).</p>' : ''}</section>` : ''}
   ${Remote.on ? '' : `<section class="card"><h3>تجربة التطبيق</h3><p class="small muted">البيانات محفوظة في هذا الجهاز مؤقتاً. بدّلي بين الواجهتين لتجربة الدورة كاملة.</p>
     <div class="seg"><button class="${!isTeacher() ? 'on' : ''}" data-act="role" data-v="student">واجهة الحافظة</button><button class="${isTeacher() ? 'on' : ''}" data-act="role" data-v="teacher">واجهة المعلمة</button></div></section>`}
   ${Remote.on ? loginCard() : ''}
@@ -1545,10 +1572,10 @@ function renderRecs() {
   if (recUrl) { URL.revokeObjectURL(recUrl); recUrl = null; }
   const list = (S.recs || []).slice().reverse();
   if (recOpen) { const it = list.find((x) => x.id === recOpen); if (it) return renderRecOne(it); recOpen = null; }
-  view(`<h1>تسجيلاتي</h1><p class="muted" style="margin-top:-6px">كل تسميع تنهينه يُحفظ هنا تلقائياً على جهازكِ (آخر ${AR(RECS_MAX)} تسجيلاً).</p>
+  view(`<h1>تسجيلاتي</h1><p class="muted" style="margin-top:-6px">كل تسميع تنهينه يُحفظ هنا تلقائياً على جهازكِ (آخر ${AR(RECS_MAX)} تسجيلاً)${Remote.on && CONFIG.telegramBot && S.settings.tgRecs !== false ? '، وتصلكِ نسخة دائمة منه في تيليجرام' : ''}.</p>
     ${list.length ? list.map((x) => `<button class="card item sitem" data-act="recOpen" data-v="${x.id}" style="width:100%">
       <b>${esc(rangeLabel(x.s, Math.max(1, x.from), x.to))}</b>
-      <span class="small muted">${new Date(x.at).toLocaleString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })} · ${fmtDur(x.dur)}${x.type === 0 ? '' : ` · ${x.errs ? `⚠ ${AR(x.errs)} ملاحظة` : '✓ بلا ملاحظات'}`}</span></button>`).join('')
+      <span class="small muted">${new Date(x.at).toLocaleString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })} · ${fmtDur(x.dur)}${x.type === 0 ? '' : ` · ${x.errs ? `⚠ ${AR(x.errs)} ملاحظة` : '✓ بلا ملاحظات'}`}${x.tg ? ' · في تيليجرام ✈️' : ''}</span></button>`).join('')
       : '<div class="empty">لا توجد تسجيلات بعد. اضغطي «سمّعي» في صفحة المصحف وابدئي.</div>'}`);
 }
 async function renderRecOne(it) {
@@ -1862,6 +1889,7 @@ const ACT = {
       : '<b>انتبهي:</b> لم تحفظي رمز الدخول، فلن تستطيعي الرجوع إلى هذا الحساب بعد الخروج.';
     $('#resetBox').innerHTML = `<div class="card" style="margin-top:10px;border-color:var(--bad)"><p>${msg}</p><div class="grid2"><button class="btn ghost" data-act="resetNo">لا</button><button class="btn warn" data-act="resetYes">${Remote.on ? 'اخرجي' : 'امسحي'}</button></div></div>`;
   },
+  tgRecs: (el) => { S.settings.tgRecs = el.dataset.v === '1'; save(); renderSettings(); },
   vib: (el) => { S.settings.vib = +el.dataset.v; save(); Fx.haptic(); renderSettings(); },
   errSnd: (el) => { S.settings.errSnd = el.dataset.v === '1'; save(); if (S.settings.errSnd) { Fx.unlock(); Fx.beep(); } renderSettings(); },
   resetNo: () => { $('#resetBox').innerHTML = ''; },
