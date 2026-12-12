@@ -170,8 +170,44 @@ async function onSubmitted(id: string) {
     meta.dur ? `المدة: ${durTxt(meta.dur)}` : "",
     meta.practice ? `تدرّبت قبله ${AR(meta.practice)} ${meta.practice === 1 ? "مرة" : "مرات"}` : "تدرّبت قبله: لا",
     `التلميحات: ${hints ? AR(hints) : "لا شيء"}`,
+    autoLine(meta.auto),
   ].filter(Boolean);
+  // التسجيل نفسه مع التقرير، حتى تستمع المعلمة من تيليجرام مباشرة
+  if (s.audio_path) {
+    try {
+      const a = await fetch(`${SB}/storage/v1/object/dn-audio/${s.audio_path}`, { headers: AUTH });
+      if (a.ok) {
+        const mime = a.headers.get("content-type") || "audio/webm";
+        const blob = await a.blob();
+        if (blob.size && blob.size < 45_000_000) {
+          const voiceOk = /ogg|mp4|m4a|aac|mpeg|mp3/.test(mime);
+          const ext = /mp4|m4a|aac/.test(mime) ? "m4a" : /ogg/.test(mime) ? "ogg" : /mpeg|mp3/.test(mime) ? "mp3" : "webm";
+          const out = new FormData();
+          out.append("chat_id", String(t.telegram_chat_id));
+          out.append("caption", lines.join("\n").slice(0, 1000));
+          out.append("parse_mode", "HTML");
+          out.append("reply_markup", JSON.stringify(openBtn("قيّمي في التطبيق")));
+          if (meta.dur) out.append("duration", String(Math.round(meta.dur)));
+          out.append(voiceOk ? "voice" : "document", new Blob([await blob.arrayBuffer()], { type: mime }), `${(p?.name ?? "tasmee").replace(/\s+/g, "-")}-${s.surah}-${s.from_ayah}-${s.to_ayah}.${ext}`);
+          const r = await (await fetch(`${TG}/${voiceOk ? "sendVoice" : "sendDocument"}`, { method: "POST", body: out })).json().catch(() => ({ ok: false }));
+          if (r.ok) return;
+          console.error("teacher audio", JSON.stringify(r));
+        }
+      } else console.error("teacher audio fetch", a.status);
+    } catch (e) { console.error("teacher audio", e); }
+  }
   await send(t.telegram_chat_id, lines.join("\n"), openBtn("استمعي وقيّمي"));
+}
+
+// سطر تقرير المتابعة التلقائية (إن وُجد)
+function autoLine(au: any) {
+  if (!au) return "";
+  const n = (x: unknown) => (Array.isArray(x) ? x.length : 0);
+  const parts = [
+    typeof au.score === "number" ? `الدقة التقريبية ${AR(Math.round(au.score))}٪` : "",
+    `ناقصة ${AR(n(au.omit))}`, `مُبدلة ${AR(n(au.sub))}`, `تردد ${AR(n(au.hes))}`,
+  ].filter(Boolean);
+  return `🤖 المتابعة التلقائية: ${parts.join(" · ")}`;
 }
 
 async function onGraded(id: string) {
