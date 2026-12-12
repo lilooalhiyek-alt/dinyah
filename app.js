@@ -1616,7 +1616,8 @@ async function renderRecOne(it) {
     <section class="card"><audio id="recAu" controls style="width:100%"></audio><p class="small muted" id="recMiss" hidden>تعذّر العثور على الصوت في هذا الجهاز.</p></section>
     <section class="card">${panel}</section>
     <div class="grid2"><button class="btn ghost" data-act="recDl" data-v="${it.id}">تنزيل التسجيل</button><button class="btn ghost" data-act="recDel" data-v="${it.id}">حذف</button></div>
-    <p class="small muted" style="margin-top:10px">إذا لاحظتِ خطأً في المتابعة التلقائية، نزّلي التسجيل وأرسليه للمطوّرة مع الملاحظة.</p>`);
+    ${Remote.on && it.type !== 0 ? `<button class="btn block" style="margin-top:10px" data-act="repOpen" data-v="${it.id}">${it.reported ? '✓ أُرسل البلاغ — إرسال بلاغ آخر' : 'أبلغي عن خطأ في المتابعة'}</button>
+    <p class="small muted" style="margin-top:6px">إذا تأخرت المتابعة، أو حسبت كلمة خطأ وهي صحيحة، أو كشفت آيات لم تقوليها، أرسلي البلاغ ليُصلَح.</p>` : '<p class="small muted" style="margin-top:10px">إذا لاحظتِ خطأً في المتابعة التلقائية، نزّلي التسجيل وأرسليه للمطوّرة مع الملاحظة.</p>'}`);
   if (!LINES) loadLines(); else { fitPanel(); document.fonts?.ready.then(() => fitPanel()); }
   const b = await AudioStore.get(it.id), au = $('#recAu');
   if (!au) return;
@@ -1743,6 +1744,30 @@ const ACT = {
   search: () => openSearch(),
   recOpen: (el) => { recOpen = el.dataset.v; renderRecs(); window.scrollTo(0, 0); },
   recBack: () => { recOpen = null; renderRecs(); },
+  repOpen: (el) => openSheet(`<h3>بلاغ عن خطأ في المتابعة</h3>
+    <p class="small muted">يُرسل هذا التسجيل مع سجل المتابعة إلى إدارة مَثاني فقط، لتحسين دقة المتابعة.</p>
+    <div class="seg" style="flex-wrap:wrap">${['تأخرت المتابعة', 'حسبت خطأً وأنا صحيحة', 'كشفت آيات لم أقلها', 'لم تتابع أبداً'].map((t) => `<button data-act="repTag" data-v="${t}">${t}</button>`).join('')}</div>
+    <label class="lbl" for="repNote" style="margin-top:10px">اكتبي ما حدث (اختياري)</label>
+    <textarea id="repNote" class="inp" rows="3" placeholder="مثلاً: عند الآية ٥ كشفت باقي الآية وأنا متوقفة"></textarea>
+    <button class="btn block" style="margin-top:12px" data-act="repSend" data-v="${el.dataset.v}">أرسلي البلاغ</button>`),
+  repTag: (el) => { el.classList.toggle('on'); },
+  repSend: async (el) => {
+    const id = el.dataset.v, it = (S.recs || []).find((x) => x.id === id);
+    const b = await AudioStore.get(id), log = await AudioStore.get(id + ':log');
+    if (!it || !b) { toast('الصوت غير موجود في هذا الجهاز'); return; }
+    el.disabled = true; el.textContent = 'جارٍ الإرسال…';
+    try {
+      await Remote.session();
+      const tags = $$('.sheet .seg button.on').map((x) => x.dataset.v);
+      const ext = /mp4|m4a|aac/.test(b.type) ? 'm4a' : /ogg/.test(b.type) ? 'ogg' : 'webm';
+      const base = `${Remote.uid}/reports/${new Date().toISOString().replace(/[:.]/g, '-')}-${it.s}-${Math.max(1, it.from)}-${it.to}`;
+      const meta = { note: ($('#repNote')?.value || '').slice(0, 1000), tags, ua: navigator.userAgent, app: CONFIG.appName, rec: log ? JSON.parse(await log.text()) : { ...it } };
+      const up = async (path, blob, type) => { const r = await Remote.raw(`/storage/v1/object/dn-audio/${path}`, 'POST', blob, false, { 'Content-Type': type, 'x-upsert': 'true' }); if (!r.ok) throw new Error(await r.text()); };
+      await up(`${base}.${ext}`, b, b.type || 'audio/webm');
+      await up(`${base}.json`, new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'application/json');
+      it.reported = true; save(); closeSheet(); toast('وصل البلاغ، جزاكِ الله خيراً'); renderRecs();
+    } catch { el.disabled = false; el.textContent = 'أرسلي البلاغ'; toast('تعذّر الإرسال. تأكدي من الإنترنت وحاولي مرة أخرى.'); }
+  },
   recDl: async (el) => {
     const id = el.dataset.v, it = (S.recs || []).find((x) => x.id === id), b = await AudioStore.get(id);
     if (!b || !it) { toast('الصوت غير موجود في هذا الجهاز'); return; }
