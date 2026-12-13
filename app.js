@@ -1010,7 +1010,8 @@ function onFollow(m) {
     else if (cur && cur[2]) { note.textContent = 'خذي وقتكِ… وإن احتجتِ مساعدة فاضغطي «تلميح».'; note.className = 'livenote gold'; }
     else { note.textContent = rc.pos ? 'أسمعكِ… أكملي' : 'أسمعكِ… ابدئي'; note.className = 'livenote'; }
   }
-  if (m.done && !rc.autoEnd) { rc.autoEnd = true; setTimeout(() => { if (rc.state === 'rec') stopRec(false); }, 1500); }
+  if (m.done && !rc.autoEnd) { rc.autoEnd = true; }
+  if (rc.autoEnd && note) { note.textContent = 'أتممتِ المقطع ✓ اضغطي ■ للإنهاء، أو أكملي القراءة.'; note.className = 'livenote ok'; }
 }
 /* التقرير النهائي ← meta.auto بمفاتيح "سورة:آية:كلمة" التي تقرؤها شاشة التقييم */
 function autoFromReport(m) {
@@ -1197,6 +1198,7 @@ async function startRec() {
   };
   /* البسملة مكتوبة ظاهرة في أول السورة ولا يُشترط قولها (قرار ليلى ١٠ ديسمبر) */
   const ws0 = rangeWords(rc.s, rc.from, rc.to), off = ws0.filter((x) => x.a === 0).length;
+  try { rc.wake = await navigator.wakeLock?.request('screen'); } catch { rc.wake = null; }
   recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.paused = false;
   if (rc.type !== 0) await Follow.start(recStream, ws0, off);
   rc.state = 'rec'; renderRecite();
@@ -1218,6 +1220,7 @@ function tick() {
   }, 500);
 }
 function stopRec(cancel) {
+  try { rc.wake?.release(); } catch { /* */ } rc.wake = null;
   if (rc.paused) { rc.t0 += Date.now() - rc.pauseAt; rc.paused = false; }
   if (recorder && recorder.state !== 'inactive') { if (cancel) { recorder._cancel = true; rc.state = 'idle'; } recorder.stop(); }
 }
@@ -1822,7 +1825,9 @@ const ACT = {
   rec: () => startRec(),
   /* من صفحة المصحف: تسميع آيات السورة الأولى في الصفحة الظاهرة */
   recPage: () => {
-    const list = Q.pages[S.page || 1], s0 = list[0][0], as = list.filter((x) => x[0] === s0).map((x) => x[1]);
+    const list = Q.pages[S.page || 1], cnt = {};
+    list.forEach((x) => { cnt[x[0]] = (cnt[x[0]] || 0) + 1; });
+    const s0 = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || b - a)[0], as = list.filter((x) => x[0] === s0).map((x) => x[1]);
     rc.s = s0; rc.from = Math.min(...as); rc.to = Math.max(...as); rc.state = 'idle'; rc.err = '';
     rc.fromMushaf = true;
     history.replaceState(null, '', '#recite');
