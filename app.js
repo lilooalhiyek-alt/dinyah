@@ -1187,7 +1187,7 @@ async function startRec() {
   const chunks = [];
   try { recorder = new MediaRecorder(recStream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 48000 }); } catch { try { recorder = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined); } catch { recorder = new MediaRecorder(recStream); } }
   /* الجهاز نفسه قطع الميكروفون (مكالمة، قفل الشاشة، تطبيق آخر): نحفظ ما سُجّل ونخبرها بالسبب */
-  recStream.getAudioTracks().forEach((t) => { t.onended = () => { if (recorder && recorder.state !== 'inactive' && !recorder._cancel) { rc.cut = true; stopRec(false); } }; });
+  recStream.getAudioTracks().forEach((t) => { t.onended = () => { if (rc.state === 'rec' && recorder && !recorder._cancel) { rc.cut = true; stopRec(false); } }; });
   recorder.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
   recorder.onstop = () => {
     recStream?.getTracks().forEach((t) => t.stop()); recStream = null; clearInterval(recTimer);
