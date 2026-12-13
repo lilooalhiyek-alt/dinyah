@@ -356,7 +356,7 @@ export class FollowSession {
     this.base0 = new Tracker(words, opts.tracker); // اللقطة عند بداية النفَس
     this.tr = this.base0.clone();                  // الحالة المعروضة
     this.infer = infer;
-    this.maxSec = opts.maxSec || 16; this.pauseSec = opts.pauseSec || 0.35; this.rate = 0; // rate: ثواني معالجة لكل ثانية صوت على هذا الجهاز
+    this.maxSec = opts.maxSec || 16; this.pauseSec = opts.pauseSec || 0.45;
     this.buf = new Float32Array(SR * 40); this.len = 0; this.base = 0; // base: رقم أول عينة في المخزن
     this.anchor = 0; // عينة بداية النفَس الحالي (مطلقة)
     this.vad = []; this.vAcc = 0; this.vN = 0; this.floor = 0.002; this.level = 0;
@@ -393,20 +393,6 @@ export class FollowSession {
     }
     if (run >= need) return [lo * VF, runEnd * VF];
     return null;
-  }
-  // منتصف أطول سكتة قصيرة (≥ ٠٫١٢ث) في المدى، بشرط ألا تقع داخل كلمة مسموعة
-  _bestGap(from, to) {
-    const lo = Math.max(0, Math.floor(from / VF)), hi = Math.min(this.vad.length, Math.floor(to / VF));
-    let best = 0, at = 0, run = 0;
-    for (let i = lo; i <= hi; i++) {
-      if (i < hi && !this.vad[i]) { run++; continue; }
-      if (run >= 6) {
-        const mid = (i - run / 2) * VF, ts = mid / SR;
-        if (run > best && !this.hyps.some((h) => h.t0 < ts - 0.02 && h.t1 > ts + 0.02)) { best = run; at = Math.floor(mid); }
-      }
-      run = 0;
-    }
-    return best ? at : 0;
   }
   _hasSpeech(from, to) {
     let c = 0; for (let i = Math.floor(from / VF); i < Math.min(this.vad.length, Math.ceil(to / VF)); i++) c += this.vad[i];
@@ -464,21 +450,16 @@ export class FollowSession {
         if (target > this.anchor && !splits && read && this._commit(target, p[1] - p[0] < SR)) break;
         to = p[0];
       }
-      /* الجهاز البطيء يتأخر كلما طال النفَس (يعيد قراءته كله كل مرة): نقصّر النفَس حتى تبقى القراءة الواحدة دون ~٠٫٨ ثانية */
-      const maxSec = this.rate > 0 ? Math.max(6, Math.min(this.maxSec, 0.8 / this.rate)) : this.maxSec;
-      if (total - this.anchor > maxSec * SR) {
-        /* نقطع عند أطول سكتة قصيرة داخل النفَس (بين كلمتين) لا في وسط الكلام */
-        const g = this._bestGap(this.anchor + 2.5 * SR, total - 0.6 * SR);
+      if (total - this.anchor > this.maxSec * SR) {
         const lw = this.hyps[this.hyps.length - 1];
-        if (!(g && this._commit(g))) this._commit(lw ? Math.floor((lw.t0 - 0.15) * SR) : total - 4 * SR);
+        this._commit(lw ? Math.floor((lw.t0 - 0.15) * SR) : total - 4 * SR);
       }
       const start = Math.max(0, this.anchor - this.base), n = this.len - start;
       const winStart = (this.base + start) / SR, winEnd = total / SR;
       this.lastRun = total;
       if (n >= SR * 0.3 && this._hasSpeech(this.base + start, total)) {
         const { data, frames } = fbank(this.buf.subarray(start, this.len));
-        const ti = Date.now(); const { lp, T, V } = await this.infer(data, frames);
-        const rt = (Date.now() - ti) / 1000 / (n / SR); if (n > SR * 2) this.rate = this.rate ? this.rate * 0.7 + rt * 0.3 : rt;
+        const { lp, T, V } = await this.infer(data, frames);
         const scale = (n / SR) / T, prev = this.seen || [], conf = this.base0.o.confirmSec, stab = this.base0.o.stableSec;
         const hyps = greedyWords(lp, T, V).map((w) => ({ w: w.w, f0: w.f0, f1: w.f1, t0: winStart + w.f0 * scale, t1: winStart + w.f1 * scale }));
         hyps.forEach((h, i) => {
