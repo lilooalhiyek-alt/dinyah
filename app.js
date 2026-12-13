@@ -873,7 +873,7 @@ const Follow = {
   ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
   load() {
     if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
-    try { this.w = new Worker('live/follow-worker.js?v=7', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
+    try { this.w = new Worker('live/follow-worker.js?v=8', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
     this.w.onmessage = (e) => this.msg(e.data);
     this.w.onerror = () => { if (!this.ready) { this.err = 'load'; this.ui(); } };
     this.w.postMessage({ type: 'load' });
@@ -1169,7 +1169,7 @@ async function recToTg(item, b) {
     else if (j.why === 'unlinked') tgState.linked = false;
   } catch { /* يبقى على الجهاز */ }
 }
-function setBlob(b) { keepRec(b); if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
+function setBlob(b) { keepRec(b); if (rc.cut) { rc.cut = false; toast('أوقف الجهاز الميكروفون (مكالمة أو قفل الشاشة). حُفظ ما سجّلتِه.'); } if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
   if (rc.fromMushaf) { rc.fromMushaf = false; history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
 async function startRec() {
   rc.err = ''; Fx.unlock(); Fx.click(true);
@@ -1185,7 +1185,9 @@ async function startRec() {
   } catch { /* نكمل بالميكروفون الافتراضي */ }
   const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported?.(t)) || '';
   const chunks = [];
-  try { recorder = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined); } catch { recorder = new MediaRecorder(recStream); }
+  try { recorder = new MediaRecorder(recStream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 48000 }); } catch { try { recorder = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined); } catch { recorder = new MediaRecorder(recStream); } }
+  /* الجهاز نفسه قطع الميكروفون (مكالمة، قفل الشاشة، تطبيق آخر): نحفظ ما سُجّل ونخبرها بالسبب */
+  recStream.getAudioTracks().forEach((t) => { t.onended = () => { if (rc.state === 'rec' && recorder && !recorder._cancel) { rc.cut = true; stopRec(false); } }; });
   recorder.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
   recorder.onstop = () => {
     recStream?.getTracks().forEach((t) => t.stop()); recStream = null; clearInterval(recTimer);
@@ -1199,7 +1201,7 @@ async function startRec() {
   /* البسملة مكتوبة ظاهرة في أول السورة ولا يُشترط قولها (قرار ليلى ١٠ ديسمبر) */
   const ws0 = rangeWords(rc.s, rc.from, rc.to), off = ws0.filter((x) => x.a === 0).length;
   try { rc.wake = await navigator.wakeLock?.request('screen'); } catch { rc.wake = null; }
-  recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.paused = false;
+  recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.paused = false; rc.cut = false;
   if (rc.type !== 0) await Follow.start(recStream, ws0, off);
   rc.state = 'rec'; renderRecite();
 }
@@ -1216,7 +1218,7 @@ function tick() {
   recTimer = setInterval(() => {
     const s = Math.floor((Date.now() - rc.t0) / 1000), el = $('#timer');
     if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    if (s >= 900) recorder?.stop(); // حد ١٥ دقيقة
+    if (s >= 7200) recorder?.stop(); // حد ساعتين (حماية لذاكرة الجهاز فقط)
   }, 500);
 }
 function stopRec(cancel) {
@@ -1981,7 +1983,11 @@ document.addEventListener('keydown', (e) => {
 $('#btnMenu').addEventListener('click', () => ($('#drawer').hidden ? openDrawer() : closeDrawer()));
 $('#drawerBg').addEventListener('click', closeDrawer);
 $('#drawer').addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute('href') === location.hash) closeDrawer(); else if (e.target.closest('[data-act]') && !e.target.closest('[data-act="drawerClose"],[data-act="tgLink"],[data-act="index"]')) setTimeout(renderDrawer, 0); }, true);
-window.addEventListener('hashchange', () => { closeDrawer(); route(); });
+window.addEventListener('hashchange', () => {
+  /* أثناء التسجيل: زر الرجوع أو أي تنقل لا يُضيع التسجيل، يبقى مستمراً حتى تضغط ■ */
+  if (rc.state === 'rec' && recorder && recorder.state !== 'inactive') { if (location.hash !== '#recite') { history.replaceState(null, '', '#recite'); toast('التسجيل مستمر. اضغطي ■ لإنهائه.'); } return; }
+  closeDrawer(); route();
+});
 
 /* ---------- التشغيل ---------- */
 applyLook();
@@ -1999,5 +2005,8 @@ applyLook();
 })();
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* غير متاح هنا */ } }
 /* عند الرجوع من تيليجرام: حدّثي حالة الربط */
+document.addEventListener('visibilitychange', async () => {
+  if (!document.hidden && rc.state === 'rec') { try { rc.wake = await navigator.wakeLock?.request('screen'); } catch { /* */ } try { Follow.ctx?.resume(); } catch { /* */ } }
+}); 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Remote.on && tgState.linked === false) { tgState.at = 0; const r = (location.hash || '#mushaf').slice(1); if (r === 'home' || r === 'settings') refreshTg(() => ROUTES[r]()); } });
 }

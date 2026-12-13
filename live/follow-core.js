@@ -198,7 +198,7 @@ export class Tracker {
   constructor(words, opts = {}) {
     this.words = words;
     this.N = words.length;
-    this.o = Object.assign({ gapOk: 1.2, hesitate: 3.5, hesitateAyah: 6, stableSec: 0.45, confirmSec: 0.6, lookahead: 4, lookback: 8 }, opts);
+    this.o = Object.assign({ gapOk: 1.2, hesitate: 5, hesitateAyah: 9, stableSec: 0.45, confirmSec: 0.6, lookahead: 4, lookback: 8 }, opts);
     this.marks = words.map(() => ({ st: null, said: [], hes: false, rep: false, t: null }));
     this.ptr = 0; this.replay = -1; this.lastProgress = null; this.started = false; this.done = false;
     this.carry = []; // كلمات مسموعة قبل الوقفة ولسه ما انحسمت
@@ -400,7 +400,8 @@ export class FollowSession {
   }
   _replay(flush) {
     const t = this.base0.clone();
-    const ctx = Object.assign({}, this.lastCtx || { lp: null }, { now: this.now, flush: !!flush });
+    /* «الآن» = آخر ما قرأه النموذج من الصوت، لا آخر ما وصل من المايك */
+    const ctx = Object.assign({}, this.lastCtx || { lp: null }, { now: this.lastCtx && !flush ? Math.min(this.now, this.lastCtx.winEnd) : this.now, flush: !!flush });
     const list = t.carry.map((h) => ({ ...h, old: true })).concat(this.hyps);
     const used = t.process(list, this.hints, ctx);
     this.tr = t; this._used = used; this._list = list;
