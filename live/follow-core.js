@@ -370,6 +370,7 @@ export class FollowSession {
     this.anchor = 0; // عينة بداية النفَس الحالي (مطلقة)
     this.vad = []; this.vAcc = 0; this.vN = 0; this.floor = 0.002; this.level = 0;
     this.busy = false; this.lastRun = 0; this.ms = 0; this.hyps = []; this.hints = []; this.lastCtx = null;
+    this.undo = null; this.ban = []; // تثبيت عند وقفة قصيرة ينتظر التأكيد، ومواضع وقفات ثبت أنها وسط كلمة
   }
   get total() { return this.base + this.len; }
   get now() { return this.total / SR; }
@@ -431,6 +432,8 @@ export class FollowSession {
       for (let i = 0; i < t.N; i++) { wrongs += t.marks[i].said.length + (t.marks[i].st === 'omit' || t.marks[i].st === 'sub' ? 1 : 0) + (t.marks[i].rep ? 1 : 0); wrongs0 += b.marks[i].said.length + (b.marks[i].st === 'omit' || b.marks[i].st === 'sub' ? 1 : 0) + (b.marks[i].rep ? 1 : 0); }
       if (wrongs !== wrongs0 || t.carry.length) return false;
     }
+    /* الوقفة القصيرة قد تكون سكتة خفيفة وسط كلمة (غنّة أو مدّ هادئ): نحتفظ بما قبلها حتى نتأكد أن القراءة بعدها تمشي */
+    this.undo = onlyClean ? { base0: this.base0, anchor: this.anchor, hints: this.hints.filter((x) => x.t <= cut), cut: newAnchor, ptr: t.ptr } : null;
     this.base0 = t;
     this.hints = this.hints.filter((x) => x.t > cut);
     this.hyps = this.hyps.filter((h) => h.t1 > cut + 0.05);
@@ -456,7 +459,9 @@ export class FollowSession {
         const target = p[1] - Math.floor(Math.min(0.3, (p[1] - p[0]) / SR * 0.6) * SR), mid = (p[0] + p[1]) / 2 / SR;
         const splits = this.hyps.some((h) => h.t0 < target / SR - 0.02 && h.t1 > target / SR - 0.04);
         const read = covered >= Math.min(p[1], p[0] + 0.6 * SR) || !this._hasSpeech(this.anchor, p[0]);
-        if (target > this.anchor && !splits && read && this._commit(target, p[1] - p[0] < SR)) break;
+        const short = p[1] - p[0] < SR;
+        const banned = this.ban.some((b) => Math.abs(b - target) < SR * 0.6);
+        if (target > this.anchor && !splits && read && !banned && !(short && this.undo) && this._commit(target, short)) break;
         to = p[0];
       }
       if (total - this.anchor > this.maxSec * SR) {
@@ -479,6 +484,15 @@ export class FollowSession {
         });
         this.seen = hyps; this.hyps = hyps;
         this.lastCtx = { lp, T, V, winStart, winEnd };
+        if (this.undo) {
+          const u = this.undo, tr = this._replay();
+          if (tr.ptr > u.ptr) this.undo = null; // القراءة مشت بعد القطع: القطع سليم
+          else if ((hyps.length >= 2 || (hyps.length === 1 && hyps[0].stable)) && u.anchor >= this.base) {
+            // سُمع كلام بعد القطع ولم يطابق الكلمة التالية: الأرجح أن القطع شقّ كلمة. نتراجع ونعيد قراءة النفَس كاملاً
+            this.base0 = u.base0; this.anchor = u.anchor; this.hints = u.hints.concat(this.hints); this.ban.push(u.cut);
+            this.hyps = []; this.seen = []; this.lastCtx = null; this.undo = null; this.lastRun = 0;
+          }
+        }
       } else if (this.lastCtx == null) this.hyps = [];
       else if (silentFor >= this.base0.o.stableSec) this.hyps.forEach((h) => { if (winEnd - h.since >= this.base0.o.confirmSec) h.stable = true; });
       this._replay();
