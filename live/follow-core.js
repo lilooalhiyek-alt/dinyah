@@ -465,10 +465,10 @@ export class FollowSession {
     t.carry = list.slice(used).map((h) => ({ w: h.w, t0: h.t0, t1: h.t1 }));
     return { t, clean: this._wrongs(t) === this._wrongs(this.base0) && !t.carry.length };
   }
-  _apply(t, cut) {
-    const cs = cut / SR;
+  _apply(t, cut, end) {
+    const cs = cut / SR, es = (end || cut) / SR;
     this.base0 = t; this.anchor = cut; this.skip = cut; this.merged = [];
-    this.hints = this.hints.filter((x) => x.t > cs);
+    this.hints = this.hints.filter((x) => x.t > es);
     this.hyps = this.hyps.filter((h) => h.t0 >= cs - 0.05); this.seen = this.hyps; this.lastCtx = null;
   }
   // خطوة تثبيت واحدة. ترجع true إذا تقدّم شيء (ثُبّت مقطع أو دُمجت وقفة)، false إذا لا جديد أو ننتظر
@@ -484,21 +484,21 @@ export class FollowSession {
     }
     const limit = this.anchor + this.maxSec * SR;
     const p = this._nextPause(this.skip, total);
-    const lead = Math.floor(0.25 * SR);
-    if (p && p.p0 + lead <= limit) {
-      const cut = p.p0 + lead;
-      const long = p.len >= SR, known = long || p.ended || final;
-      const c = await this._close(cut);
-      if (c.clean) { this._apply(c.t, cut); return true; }
-      if (!known) return false;                       // وقفة ما زالت جارية وقبلها شيء غير محسوم: ننتظر لنعرف طولها
-      if (long) { this._apply(c.t, cut); return true; } // وقفة طويلة: نثبّت بما فيها
-      this.merged.push(cut); this.skip = p.p0 + p.len;  // وقفة قصيرة غير نظيفة (قد تكون وسط كلمة): ندمجها مع ما بعدها
+    if (p && p.p0 <= limit) {
+      const long = p.len >= SR;
+      if (!(long || p.ended || final)) return false;   // ننتظر حتى يُعرف طول الوقفة (ثانية على الأكثر) ليكون القطع واحداً على كل الأجهزة
+      /* نقرأ المقطع مع سكوت الوقفة كله (حتى ثانية): النموذج يُخرج آخر كلمة متأخراً قليلاً فيحتاج سكوتاً بعدها.
+         والمقطع التالي يبدأ قبل نهاية ذلك السكوت بـ٠٫٣ث */
+      const end = p.p0 + Math.min(p.len, SR), cut = end - Math.floor(0.3 * SR);
+      const c = await this._close(end);
+      if (c.clean || long) { this._apply(c.t, cut, end); return true; }
+      this.merged.push([end, cut]); this.skip = p.p0 + p.len;  // وقفة قصيرة غير نظيفة (قد تكون وسط كلمة): ندمجها مع ما بعدها
       return true;
     }
     // لا وقفة صالحة داخل الحد الأقصى للمقطع
     if (total > limit + SR || (final && total > limit)) {
-      const cut = this.merged.length ? this.merged[this.merged.length - 1] : (this._bestGap(this.anchor + 2.5 * SR, limit) || limit);
-      const c = await this._close(cut); this._apply(c.t, cut); return true;
+      const m = this.merged.length ? this.merged[this.merged.length - 1] : null, g = m ? 0 : (this._bestGap(this.anchor + 2.5 * SR, limit) || limit);
+      const c = await this._close(m ? m[0] : g); this._apply(c.t, m ? m[1] : g, m ? m[0] : g); return true;
     }
     if (final && total - this.anchor > 0) { const c = await this._close(total); this._apply(c.t, total); this.base0.carry = []; return false; }
     return false;
