@@ -1,6 +1,6 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords, buildFromTokens } from './follow-core.js?v=8';
+import { FollowSession, Resampler, buildWords, buildFromTokens } from './follow-core.js?v=9';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
@@ -27,7 +27,7 @@ async function infer(data, frames) {
 }
 function snapshot(final) {
   const t = sess.tr;
-  postMessage({ type: 'state', final: !!final, ptr: t.ptr, done: t.done, marks: t.marks.map((m) => [m.st, m.said, m.hes, m.rep]), ms: sess.ms, level: sess.level, report: final ? t.report() : null,
+  postMessage({ type: 'state', final: !!final, ptr: t.ptr, done: t.done, marks: final ? t.marks.map((m) => [m.st, m.said, m.hes, m.rep]) : sess.view(), ms: sess.ms, level: sess.level, report: final ? t.report() : null,
     heard: sess.hyps.map((h) => h.w).join(' '), audioSec: +sess.now.toFixed(1) });
 }
 async function loop() {
@@ -67,7 +67,7 @@ onmessage = async (ev) => {
         const s = sess; sess = null;
         while (s.busy) await new Promise((r) => setTimeout(r, 30));
         try { await s.tick(true); } catch (e) {}
-        s._replay(true); sess = s; snapshot(true); sess = null;
+        sess = s; snapshot(true); sess = null;
       }
     }
   } catch (e) { postMessage({ type: 'error', where: m.type, msg: String(e && e.message || e) }); }

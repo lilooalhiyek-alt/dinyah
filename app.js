@@ -873,7 +873,7 @@ const Follow = {
   ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
   load() {
     if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
-    try { this.w = new Worker('live/follow-worker.js?v=8', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
+    try { this.w = new Worker('live/follow-worker.js?v=9', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
     this.w.onmessage = (e) => this.msg(e.data);
     this.w.onerror = () => { if (!this.ready) { this.err = 'load'; this.ui(); } };
     this.w.postMessage({ type: 'load' });
@@ -929,12 +929,13 @@ const Follow = {
     try { this.ctx?.close(); } catch { /* لا شيء */ }
     this.ctx = this.src = this.node = null;
   },
-  /* تنهي الجلسة وتعيد التقرير النهائي (أو null بعد ٥ ثوانٍ) */
+  /* تنهي الجلسة وتعيد التقرير النهائي (أو null بعد ١٥ ثانية) */
   stop() {
     if (!this.on) return Promise.resolve(null);
-    this.halt();
+    const lf = this.lastFinal; this.halt();
+    if (lf) return Promise.resolve(lf); // أتمّت المقطع قبل الضغط على إنهاء: التقرير النهائي وصل من قبل
     return new Promise((res) => {
-      const t = setTimeout(() => res(null), 5000);
+      const t = setTimeout(() => res(null), 15000);
       this.waiters.push((m) => { clearTimeout(t); res(m); });
       this.w.postMessage({ type: 'stop' });
     });
