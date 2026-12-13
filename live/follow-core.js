@@ -235,6 +235,8 @@ export class Tracker {
   // يرجع عدد الكلمات اللي انحسمت من القائمة.
   process(list, hints, ctx) {
     const o = this.o; let hi = 0, k = 0;
+    let lastF = 0; // آخر إطار صوتي انحسم في هذه القراءة (لفحص ما بين الكلمات)
+    const okF = (h) => { if (!h.old && h.f1 != null) lastF = h.f1; };
     hints = hints || [];
     for (; k < list.length && !this.done; k++) {
       const h = list[k], next = list[k + 1];
@@ -248,19 +250,19 @@ export class Tracker {
       let ahead = false;
       if (h.w !== e && skel(h.w) !== skel(e)) for (let j = this.ptr + 1; j <= Math.min(this.N - 1, this.ptr + la); j++) if (this.E(j) === h.w) { ahead = true; break; }
       // 1) الكلمة المتوقعة (تنقبل فوراً)
-      if (!ahead && wordMatch(h.w, e)) { this._ok(h); continue; }
+      if (!ahead && wordMatch(h.w, e)) { this._ok(h); okF(h); continue; }
       // كلمتين مسموعة = كلمة واحدة متوقعة، أو العكس
-      if (next && e.length >= 4 && wordMatch(h.w + next.w, e) && !wordMatch(next.w, e2 || '')) { this._ok({ ...h, t1: next.t1 }); k++; continue; }
-      if (e2 && stable && e.length + e2.length >= 5 && lev(h.w, e + e2) <= 1) { this._ok(h); if (!this.done) this._ok(h); continue; }
+      if (next && e.length >= 4 && wordMatch(h.w + next.w, e) && !wordMatch(next.w, e2 || '')) { this._ok({ ...h, t1: next.t1 }); okF(next); k++; continue; }
+      if (e2 && stable && e.length + e2.length >= 5 && lev(h.w, e + e2) <= 1) { this._ok(h); if (!this.done) this._ok(h); okF(h); continue; }
       if (!stable) break; // الكلمة لسه تتغير، ننتظر
 
       // 2) تكملة إعادة (رجعت كم كلمة ورا وتعيد)
-      if (this.replay >= 0 && this.replay < this.ptr && wordMatch(h.w, this.E(this.replay))) { this.replay++; this.lastProgress = h.t1; continue; }
+      if (this.replay >= 0 && this.replay < this.ptr && wordMatch(h.w, this.E(this.replay))) { this.replay++; this.lastProgress = h.t1; okF(h); continue; }
 
       // 3) قبل ما نحكم بخطأ: هل الصوت نفسه متوافق مع الكلمة المتوقعة؟
       if (ctx.lp && !h.old && !ahead) {
         const g = forcedGap(ctx.lp, ctx.T, ctx.V, h.f0 - 1, h.f1 + 1, e);
-        if (g <= o.gapOk * (e.length <= 2 ? 0.6 : 1)) { this._ok(h); continue; }
+        if (g <= o.gapOk * (e.length <= 2 ? 0.6 : 1)) { this._ok(h); okF(h); continue; }
       }
 
       // 5) قفزت كلمة أو أكثر؟ (لازم كلمتين ورا بعض يتطابقون)
@@ -271,13 +273,20 @@ export class Tracker {
         if (!lastWord && !next) { jumped = 'wait'; break; }
         if (lastWord ? (ctx.flush || ctx.now - h.t1 > 1.5) : wordMatch(next.w, this.E(j + 1))) {
           this._gapCheck(h.t0);
-          for (let s = this.ptr; s < j; s++) this._set(s, this.marks[s].said.length ? 'sub' : 'omit', h.t0);
-          this.ptr = j; this._ok(h); jumped = true; break;
+          /* قبل الحكم بالنقص: هل الصوت بين آخر كلمة محسومة وهذه الكلمة يوافق الكلمات «الناقصة»؟
+             (النموذج قد يخطئ قراءتها في النفَس الطويل وهي مقروءة فعلاً) */
+          let present = false;
+          if (ctx.lp && !h.old && h.f0 != null && h.f0 - lastF >= 2) {
+            let skipped = ''; for (let s = this.ptr; s < j; s++) skipped += this.E(s);
+            present = forcedGap(ctx.lp, ctx.T, ctx.V, lastF, h.f0, skipped) <= o.gapOk;
+          }
+          for (let s = this.ptr; s < j; s++) this._set(s, present ? (this.marks[s].said.length ? 'fixed' : 'ok') : (this.marks[s].said.length ? 'sub' : 'omit'), h.t0);
+          this.ptr = j; this._ok(h); okF(h); jumped = true; break;
         }
       }
       if (jumped === 'wait') { if (!this.started || ctx.now - h.t1 < (ahead ? 1.2 : 4)) break; jumped = false; }
       if (jumped) continue;
-      if (ahead && wordMatch(h.w, e)) { this._ok(h); continue; }
+      if (ahead && wordMatch(h.w, e)) { this._ok(h); okF(h); continue; }
 
       // استعاذة قبل البداية
       if (!this.started && PRE.has(h.w)) continue;
