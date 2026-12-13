@@ -537,6 +537,6 @@ export class FollowSession {
   /* ما يُعرض حياً: التقدّم من القراءة الحية، أما علامات الخطأ فلا تظهر إلا بعد تثبيتها (لا إنذار عابر ثم يختفي) */
   view() {
     const b = this.base0.marks;
-    return this.tr.marks.map((m, i) => { const firm = b[i].st === m.st; const st = (m.st === 'omit' || m.st === 'sub') && !firm ? 'pend' : (m.st === 'fixed' && !firm ? 'ok' : m.st); return [st, m.said, m.hes && b[i].hes, m.rep && b[i].rep]; });
+    return this.tr.marks.map((m, i) => { const firm = b[i].st === m.st; const st = (m.st === 'omit' || m.st === 'sub') && !firm ? 'pend' : (m.st === 'fixed' && !firm ? 'ok' : m.st); return [st, m.said, i === this.tr.ptr ? m.hes : (m.hes && b[i].hes), m.rep && b[i].rep]; });
   }
 }
