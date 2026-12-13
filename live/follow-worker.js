@@ -1,12 +1,85 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords, buildFromTokens } from './follow-core.js?v=10';
+import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex } from './follow-core.js?v=11';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
 
-let model = null, sess = null, rs = null, timer = null;
+let model = null, sess = null, rs = null, timer = null, gen = 0, sid = 0;
 
+/* ---- «أين تقرأ؟»: إذا سُمعت كلمات لا توافق موضع المتابعة نبحث عنها في المصحف كله ---- */
+let QI = null, sessG = null, gToSess = null, hold = 0, locating = null, viewP = 0;
+const PRE = new Set(['اعوذ', 'بالله', 'من', 'الشيطن', 'الشيطان', 'الرجيم', 'بسم', 'الله', 'الرحمن', 'الرحيم']);
+const isMark = (x) => /^[ۖ-ۜ۞۩]+$/.test(x);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function loadIndex() {
+  fetch(new URL('../data/quran.json', import.meta.url).href).then((r) => r.json()).then((q) => { QI = new QuranIndex(q.surahs, isMark); if (sess) mapSession(); }).catch(() => {});
+}
+function mapSession() { // موضع كل كلمة من كلمات الجلسة في المصحف
+  sessG = null; gToSess = null;
+  const meta = sess && sess._meta;
+  if (!QI || !meta || !meta.s || !meta.raws) return;
+  sessG = sess.base0.words.map((x) => (x.ayah > 0 ? QI.gOf(meta.s, x.ayah, meta.raws[x.src]) : -1));
+  gToSess = new Map(); sessG.forEach((g, k) => { if (g >= 0 && !gToSess.has(g)) gToSess.set(g, k); });
+}
+function maybeLocate() {
+  if (!sess || !QI || !sessG || !sess.tr) return;
+  const now = Date.now(); if (now < hold) return;
+  if (locating && now - locating.at > 6000) locating = null;
+  if (locating) return;
+  const tr = sess.tr, N = tr.N, cur = tr.ptr, tail = sess.stray();
+  if (tail.length < 4) return;
+  const gCur = cur < N ? sessG[cur] : (N ? sessG[N - 1] + 1 : -1), gLast = N ? sessG[N - 1] : -1;
+  const la = tr.started ? 4 : 6;
+  for (let L = Math.min(8, tail.length); L >= 4; L--) {
+    const part = tail.slice(-L), ws = part.map((h) => h.w);
+    if (ws.join('').length < 12) return;
+    const f = QI.find(ws);
+    if (!f || f.score < Math.max(4, L - 1)) continue;
+    /* ما سُمع يكاد يوافق موضع المتابعة نفسه: نبقى (خطأ سمع في كلمة لا يستدعي الانتقال) */
+    if (gCur >= 0) {
+      let near = 0; for (let g = gCur - 8 - L; g <= gCur + la; g++) near = Math.max(near, QI.scoreAt(ws, g));
+      const bestNear = f.best.some((g) => g >= gCur - 8 - L && g <= gCur + la);
+      if (!bestNear && near >= Math.max(3, L - 2)) return;
+    }
+    let g = f.best[0];
+    if (f.best.length > 1) { // عبارة متكررة في المصحف: لا ننتقل إلا إذا تعيّن موضع واحد داخل المقطع، أو في الصفحة المعروضة
+      const first = (x) => x + QI.flags(ws, x).indexOf(true);
+      const inside = f.best.filter((x) => gToSess.has(first(x)));
+      const onView = viewP ? f.best.filter((x) => QI.page(first(x)) === viewP) : [];
+      if (inside.length === 1) g = inside[0]; else if (onView.length === 1) g = onView[0]; else return;
+    }
+    /* ما سُمع قبل هذه الكلمات ويوافق ما قبل الموضع نفسه (تلاوة متصلة أطول من ثمانٍ) يدخل معها */
+    let part2 = part, more = tail.length - L;
+    while (more > 0 && g > 0 && QI.scoreAt([tail[more - 1].w], g - 1) === 1) { more--; g--; part2 = tail.slice(more); }
+    const P = part2, W = P.map((h) => h.w), LL = P.length;
+    const fl = QI.flags(W, g), j0 = fl.indexOf(true), matched = W.filter((x, k) => fl[k]);
+    if (matched.every((x) => PRE.has(x))) return; // استعاذة أو بسملة فقط
+    const gg = g + j0;
+    /* الكلمات التي خرج صوتها من المخزن (ثُبّتت في مقاطع سابقة) تُقبل بما وافق، ونكمل السماع من أول كلمة ما زال صوتها موجوداً */
+    let k = j0; while (k < LL && P[k].t0 * 16000 < sess.base + 0.35 * 16000) k++;
+    const live = P[j0].t0 * 16000 >= sess.anchor;
+    const heard = fl.slice(j0, k), t0 = k < LL ? P[k].t0 : sess.now;
+    if (gToSess.has(gg)) {
+      const j = gToSess.get(gg), jEnd = j + (LL - j0);
+      if (jEnd <= cur && j >= cur - 10) return;                 // إعادة لما قُرئ للتو: المتتبع يعرفها
+      if (live && j >= cur - 8 && j <= cur + la) return;        // قريب وما زال صوته حياً: المتتبع يتكفل به
+      sess.jumpTo(j, t0, heard); sess._fin = false; hold = now + 2500; snapshot(false);
+    } else {
+      /* خارج المقطع: إكمال بعد نهايته مباشرة يكفيه أربع كلمات، وموضع آخر من المصحف يحتاج دليلاً أقوى */
+      const [s, a, i] = QI.loc[gg];
+      const cont = s === sess._meta.s && gLast >= 0 && gg > gLast && gg - gLast <= 200; // إكمال في السورة نفسها بعد نهاية المقطع
+      if (!cont && !(f.score >= 5 || matched.join('').length >= 18)) continue;
+      /* مقطع اختارته القارئة من نموذج التسميع (lock) وأتمّته: نتيجته تبقى له، فلا ننتقل عنه إلى موضع آخر */
+      if (!cont && tr.done && sess._meta.lock) return;
+      const fr = cont ? null : sess.finalReport();
+      locating = { g: gg, t0, heard, at: now, cont };
+      /* sum: خلاصة ما قُرئ في المقطع الحالي قبل تركه، لتبقى في التقرير */
+      postMessage({ type: 'locate', sid, s, a, i, n: LL - j0, cont, sum: fr && fr.words ? { words: fr.words, reached: fr.reached, omit: fr.omit, sub: fr.sub, skip: fr.skip, a0: fr.a0, a1: fr.a1 } : null });
+    }
+    return;
+  }
+}
 const SIZES = { wasm: 14848852, model: 36081762 }; // الأحجام الأصلية (التحميل الفعلي أصغر بسبب الضغط)
 async function fetchWithProgress(url, what, from, to) {
   const r = await fetch(url);
@@ -27,14 +100,20 @@ async function infer(data, frames) {
 }
 function snapshot(final) {
   const t = sess.tr;
-  postMessage({ type: 'state', final: !!final, ptr: t.ptr, done: t.done, marks: final ? t.marks.map((m) => [m.st, m.said, m.hes, m.rep]) : sess.view(), ms: sess.ms, level: sess.level, report: final ? t.report() : null,
+  postMessage({ type: 'state', sid, final: !!final, ptr: t.ptr, done: t.done, jumps: sess.jumps, marks: final ? t.marks.map((m) => [m.st, m.said, m.hes, m.rep]) : sess.view(), ms: sess.ms, level: sess.level, report: final ? sess.finalReport() : null,
     heard: sess.hyps.map((h) => h.w).join(' '), audioSec: +sess.now.toFixed(1) });
 }
-async function loop() {
-  if (!sess) return;
-  try { const r = await sess.tick(false); if (r && sess) snapshot(false); if (sess && sess.base0.done) { sess._replay(true); snapshot(true); sess = null; return; } }
-  catch (e) { postMessage({ type: 'error', msg: String(e && e.message || e) }); }
-  timer = setTimeout(loop, 120);
+const wordsMsg = () => postMessage({ type: 'words', sid, words: sess.base0.words.map((w) => ({ disp: w.disp, ayah: w.ayah, last: w.last, srcs: w.srcs })) });
+async function loop(g) {
+  if (g !== gen || !sess) return;
+  try {
+    const r = await sess.tick(false);
+    if (g !== gen || !sess) return;
+    if (r) { snapshot(false); maybeLocate(); }
+    /* أتمّت المقطع: نرسل التقرير النهائي ونبقى نسمع؛ فقد تكمل القراءة بعده أو تعيد منه */
+    if (sess.base0.done && !sess._fin) { sess._fin = true; sess._replay(true); snapshot(true); }
+  } catch (e) { postMessage({ type: 'error', msg: String(e && e.message || e) }); }
+  if (g === gen) timer = setTimeout(() => loop(g), 120);
 }
 onmessage = async (ev) => {
   const m = ev.data;
@@ -50,25 +129,50 @@ onmessage = async (ev) => {
       // تسخين
       await infer(new Float32Array(100 * 80), 100);
       postMessage({ type: 'ready', ms: Date.now() - t0 });
+      loadIndex();
     } else if (m.type === 'start') {
       if (!(m.sampleRate > 0)) throw new Error('start needs sampleRate (AudioContext.sampleRate)');
       const words = m.tokens ? buildFromTokens(m.tokens, m.ayahOf) : buildWords(m.ayahs, m.firstAyah == null ? 1 : m.firstAyah);
-      sess = new FollowSession(words, infer);
-      rs = new Resampler(m.sampleRate);
-      postMessage({ type: 'words', words: words.map((w) => ({ disp: w.disp, ayah: w.ayah, last: w.last, srcs: w.srcs })) });
-      clearTimeout(timer); loop();
+      /* انتقال إلى موضع آخر أثناء التسجيل (resume): نكمل بالصوت نفسه من أول الكلمات التي دلّت على الموضع */
+      const old = m.resume ? sess : null, loc = m.resume ? locating : null;
+      if (old) while (old.busy) await sleep(20);
+      const keep = old && loc ? old.audioFrom(loc.t0 - 0.3) : null;
+      gen++; clearTimeout(timer);
+      sid = m.sid || 0;
+      sess = new FollowSession(words, infer, { free: !!m.free }); sess._meta = { s: m.s, raws: m.raws, lock: !!m.lock };
+      if (!(m.resume && rs)) rs = new Resampler(m.sampleRate);
+      mapSession();
+      if (loc && gToSess && gToSess.has(loc.g)) sess.jumpTo(gToSess.get(loc.g), 0.3, loc.heard); // الصوت المنقول يبدأ قبل الكلمة بـ٠٫٣ث
+      if (keep && keep.length) sess.push(keep);
+      locating = null; viewP = 0; hold = Date.now() + (m.resume ? 2500 : 0);
+      wordsMsg();
+      if (m.resume) snapshot(false);
+      loop(gen);
+    } else if (m.type === 'extend') {
+      /* أكملت القراءة بعد نهاية المقطع: نُلحق الآيات التالية بالجلسة نفسها */
+      if (sess && m.sid === sid) {
+        while (sess.busy) await sleep(20);
+        const n0 = sess._meta.raws.length;
+        const more = buildFromTokens(m.tokens, m.ayahOf).map((x) => ({ ...x, src: x.src + n0, srcs: x.srcs.map((k) => k + n0) }));
+        sess._meta.raws = sess._meta.raws.concat(m.raws);
+        sess.extend(more); sess._fin = false; mapSession();
+        locating = null; hold = Date.now() + 250;
+        wordsMsg(); snapshot(false);
+      }
+    } else if (m.type === 'view') {
+      viewP = m.p || 0;
     } else if (m.type === 'audio') {
       if (sess) sess.push(rs.push(m.pcm));
     } else if (m.type === 'hint') {
       if (sess) { sess.hint(m.st, m.n); snapshot(false); }
     } else if (m.type === 'stop') {
-      clearTimeout(timer);
+      gen++; clearTimeout(timer);
       if (sess) {
         const s = sess; sess = null;
-        while (s.busy) await new Promise((r) => setTimeout(r, 30));
+        while (s.busy) await sleep(30);
         try { await s.tick(true); } catch (e) {}
         sess = s; snapshot(true); sess = null;
-      }
+      } else postMessage({ type: 'nofinal', sid: m.sid });
     }
   } catch (e) { postMessage({ type: 'error', where: m.type, msg: String(e && e.message || e) }); }
 };

@@ -190,8 +190,51 @@ export function strictMatch(h, e) { // مطابقة أقوى، للقفز للأ
 
 const PRE = new Set(['اعوذ', 'بالله', 'من', 'الشيطن', 'الشيطان', 'الرجيم', 'بسم', 'الله', 'الرحمن', 'الرحيم']);
 
+// ---------- فهرس المصحف كاملاً: أين تُقرأ هذه الكلمات؟ ----------
+// يُبنى مرة واحدة من data/quran.json. الموضع العام g = رقم الكلمة في المصحف كله.
+export class QuranIndex {
+  constructor(surahs, isMark) {
+    this.w = []; this.loc = []; this.ay = new Map(); this.tri = new Map(); this.pg = surahs.map((su) => su.p);
+    surahs.forEach((su, si) => su.a.forEach((txt, ai) => {
+      const toks = [], idx = [];
+      txt.split(' ').forEach((x, i) => { if (!isMark(x)) { toks.push(x); idx.push(i); } });
+      this.ay.set((si + 1) + ':' + (ai + 1), this.w.length);
+      buildFromTokens(toks, toks.map(() => ai + 1)).forEach((x) => { this.w.push(x.norm); this.loc.push([si + 1, ai + 1, idx[x.src], x.srcs.map((k) => idx[k])]); });
+    }));
+    /* مفاتيح البحث بهيكل الكلمة (بلا ألف ولا همزة): النموذج يكتب «وبالاخره» والمصحف «وبالءاخره»، والمطابقة المشدَّدة تعدّهما واحدة */
+    this.k = this.w.map(skel);
+    for (let g = 0; g + 2 < this.k.length; g++) { const k = this.k[g] + ' ' + this.k[g + 1] + ' ' + this.k[g + 2], a = this.tri.get(k); if (a) a.push(g); else this.tri.set(k, [g]); }
+  }
+  // الموضع العام لكلمة (سورة، آية، رقم الكلمة الخام في نص الآية)
+  gOf(s, a, raw) {
+    const g0 = this.ay.get(s + ':' + a); if (g0 == null) return -1;
+    for (let g = g0; g < this.w.length && this.loc[g][0] === s && this.loc[g][1] === a; g++) if (this.loc[g][3].includes(raw)) return g;
+    return g0;
+  }
+  page(g) { const l = this.loc[g]; return l ? this.pg[l[0] - 1][l[1] - 1] : 0; }
+  // كم كلمة من tail توافق المصحف لو بدأت المحاذاة من g (قد يكون g سالباً: ما قبل أول المصحف لا يوافق)
+  /* المطابقة هنا مشدَّدة (strictMatch): التسامح المقبول مع الكلمة المنتظَرة يُحدث تطابقات وهمية إذا بُحث به في المصحف كله */
+  scoreAt(tail, g) { let sc = 0; for (let j = 0; j < tail.length; j++) { const x = this.w[g + j]; if (x != null && strictMatch(tail[j], x)) sc++; } return sc; }
+  // لكل كلمة من tail: هل توافق المصحف في المحاذاة g
+  flags(tail, g) { return tail.map((h, j) => { const x = this.w[g + j]; return x != null && strictMatch(h, x); }); }
+  // tail: كلمات مسموعة متتالية. يعيد {score, best:[بدايات المحاذاة المتعادلة في أعلى تطابق]} أو null
+  find(tail) {
+    const n = tail.length, seen = new Set(), tk = tail.map(skel); let score = 0, best = [];
+    for (let i = 0; i + 2 < n; i++) {
+      const ps = this.tri.get(tk[i] + ' ' + tk[i + 1] + ' ' + tk[i + 2]); if (!ps) continue;
+      for (const p of ps) {
+        const g = p - i; if (seen.has(g)) continue; seen.add(g);
+        const sc = this.scoreAt(tail, g);
+        if (sc > score) { score = sc; best = [g]; } else if (sc === score) best.push(g);
+      }
+    }
+    return best.length ? { score, best } : null;
+  }
+}
+
 // ---------- المتتبع ----------
 // الحالات لكل كلمة: null (ما وصلت) | ok | fixed (صححتها بعد خطأ) | sub (أبدلتها) | omit (نسيتها) | hint (تلميح)
+//   | skip (لم تُسمع: تُركت بانتقال القارئة إلى موضع آخر، لا تُعدّ خطأً ولا تُعرض)
 // المتتبع "يعاد تشغيله" على كل قراءة جديدة للنفَس الحالي من لقطة محفوظة عند بداية النفَس،
 // فما يتأثر بتغيّر القراءة الجزئية بين لحظة ولحظة.
 export class Tracker {
@@ -218,16 +261,18 @@ export class Tracker {
     if (t - this.lastProgress > lim) this.marks[this.ptr].hes = true;
   }
   _ok(h) {
-    const i = this.ptr, m = this.marks[i];
+    const i = this.ptr, m = this.marks[i], prev = m.st;
     this._gapCheck(h.t0);
-    this._set(i, m.said.length ? 'fixed' : 'ok', h.t1);
-    this.ptr++; this.replay = -1; this.lastProgress = h.t1; this.started = true;
+    /* prev لا تكون موجودة إلا عند إعادة قراءة موضع سبق المرور عليه (رجوع بعيد): التلميح يبقى تلميحاً،
+       والخطأ السابق يصير «صُحّح»، وما تُرك بانتقال يُحسب صحيحاً الآن */
+    this._set(i, prev === 'hint' || prev === 'man' ? prev : (m.said.length || prev === 'omit' || prev === 'sub' || prev === 'fixed') ? 'fixed' : 'ok', h.t1);
+    this.ptr++; this.replay = -1; this.lastProgress = h.t1; this.started = true; this.okT = h.t1;
     if (this.ptr >= this.N) this.done = true;
   }
   hint(t, st) { // st: hint (تلميح) أو man (تقديم يدوي بدون احتساب)
     if (this.done) return;
     this._set(this.ptr, st || 'hint', t);
-    this.ptr++; this.replay = -1; this.lastProgress = t; this.started = true;
+    this.ptr++; this.replay = -1; this.lastProgress = t; this.started = true; this.okT = t;
     if (this.ptr >= this.N) this.done = true;
   }
 
@@ -240,6 +285,7 @@ export class Tracker {
     hints = hints || [];
     for (; k < list.length && !this.done; k++) {
       const h = list[k], next = list[k + 1];
+      if (this.mute != null && !h.old && h.t1 <= this.mute + 0.08) continue; // بقايا صوت ما قبل الانتقال
       while (hi < hints.length && hints[hi].t <= h.t1 - 0.2) { this.hint(hints[hi].t, hints[hi].st); hi++; }
       if (this.done) break;
       const e = this.E(this.ptr), e2 = this.E(this.ptr + 1);
@@ -318,11 +364,13 @@ export class Tracker {
     return k;
   }
 
-  report() {
-    const r = { words: this.N, reached: this.ptr, ok: 0, man: 0, omit: 0, sub: 0, fixed: 0, hint: 0, hes: 0, rep: 0, notes: [] };
-    this.marks.forEach((m, i) => {
-      const w = this.words[i];
-      if (m.st) r[m.st]++;
+  // lo..hi: مدى الكلمات الداخلة في التقرير (كله افتراضاً). ما لم يُقرأ داخل المدى يُحسب ناقصاً من الدرجة
+  report(lo = 0, hi = this.N) {
+    const r = { words: hi - lo, reached: 0, ok: 0, man: 0, omit: 0, sub: 0, fixed: 0, hint: 0, skip: 0, hes: 0, rep: 0, notes: [] };
+    let none = 0;
+    for (let i = lo; i < hi; i++) {
+      const m = this.marks[i], w = this.words[i];
+      if (m.st) { r[m.st]++; if (m.st !== 'skip') r.reached++; } else none++;
       if (m.hes) r.hes++;
       if (m.rep) r.rep++;
       const where = { i, ayah: w.ayah, word: w.disp };
@@ -330,10 +378,11 @@ export class Tracker {
       else if (m.st === 'sub') r.notes.push({ ...where, kind: 'sub', said: m.said.slice() });
       else if (m.st === 'fixed') r.notes.push({ ...where, kind: 'fixed', said: m.said.slice() });
       else if (m.st === 'hint') r.notes.push({ ...where, kind: 'hint', said: m.said.slice() });
+      else if (m.st === 'skip') r.notes.push({ ...where, kind: 'skip' });
       if (m.hes && m.st !== 'hint') r.notes.push({ ...where, kind: 'hes' });
-    });
-    const lost = r.omit + r.sub + r.hint + 0.5 * r.fixed + 0.25 * r.hes + (this.N - this.ptr);
-    r.score = Math.max(0, Math.round(100 * (1 - lost / Math.max(1, this.N))));
+    }
+    const lost = r.omit + r.sub + r.hint + 0.5 * r.fixed + 0.25 * r.hes + r.skip + none;
+    r.score = Math.max(0, Math.round(100 * (1 - lost / Math.max(1, hi - lo))));
     return r;
   }
 }
@@ -367,6 +416,10 @@ export class FollowSession {
   constructor(words, infer, opts = {}) {
     this.base0 = new Tracker(words, opts.tracker); // اللقطة عند بداية النفَس
     this.tr = this.base0.clone();                  // الحالة المعروضة
+    /* المدى المضمون في التقرير: المقطع الذي اختارته القارئة يُحسب كله. أما المقطع الذي حُدّد تلقائياً (free)
+       أو أُلحق لاحقاً فلا يُحسب منه إلا ما قُرئ فعلاً */
+    this.cLo = opts.free ? words.length : 0; this.cHi = opts.free ? 0 : words.length; this.free = !!opts.free;
+    this.log = []; this.jumps = 0; // log: ما سُمع في المقاطع المثبَّتة (لمعرفة أين تقرأ)
     this.infer = infer;
     this.maxSec = opts.maxSec || 16; this.pauseSec = opts.pauseSec || 0.45;
     this.buf = new Float32Array(SR * 40); this.len = 0; this.base = 0; // base: رقم أول عينة في المخزن
@@ -466,11 +519,14 @@ export class FollowSession {
     const list = t.carry.map((h) => ({ ...h, old: true })).concat(hyps);
     const used = t.process(list, this.hints.filter((x) => x.t <= cs), Object.assign({}, ctx, { now: cs, flush: true }));
     t.carry = list.slice(used).map((h) => ({ w: h.w, t0: h.t0, t1: h.t1 }));
+    if (t.done) t.carry = []; // بعد إتمام المقطع نبقى نسمع (قد تكمل القراءة بعده)، ولا يتراكم شيء
+    this._lh = hyps;
     return { t, clean: this._wrongs(t) === this._wrongs(this.base0) && !t.carry.length };
   }
   _apply(t, cut, end) {
     const cs = cut / SR, es = (end || cut) / SR;
     this.base0 = t; this.anchor = cut; this.skip = cut; this.merged = [];
+    if (this._lh) { for (const h of this._lh) this.log.push({ w: h.w, t0: h.t0, t1: h.t1 }); if (this.log.length > 60) this.log.splice(0, this.log.length - 60); this._lh = null; }
     this.hints = this.hints.filter((x) => x.t > es);
     this.hyps = this.hyps.filter((h) => h.t0 >= cs - 0.05); this.seen = this.hyps; this.lastCtx = null;
   }
@@ -507,7 +563,7 @@ export class FollowSession {
     return false;
   }
   async tick(force) {
-    if (this.busy || this.base0.done) return null;
+    if (this.busy) return null;
     if (!force && this.total - this.lastRun < SR * 0.3) return null;
     this.busy = true;
     try {
@@ -517,12 +573,12 @@ export class FollowSession {
         this.hyps = []; this.lastCtx = null; this._replay(true);
         this.ms = Date.now() - t0; return this.tr;
       }
-      for (let g = 0; g < 2 && !this.base0.done && await this._step(false); g++);
+      for (let g = 0; g < 2 && await this._step(false); g++);
       // قراءة حية للعرض: من بداية المقطع الحالي إلى الآن
       const total = this.total; this.lastRun = total;
       let sf = 0; for (let i = this.vad.length - 1; i >= 0 && !this.vad[i]; i--) sf++;
       const silentFor = sf * VF / SR;
-      if (total - this.anchor >= SR * 0.3 && this._hasSpeech(this.anchor, total) && !this.base0.done) {
+      if (total - this.anchor >= SR * 0.3 && this._hasSpeech(this.anchor, total)) {
         const { hyps, ctx } = await this._decode(this.anchor, total);
         const prev = this.seen || [], conf = this.base0.o.confirmSec, stab = this.base0.o.stableSec, winEnd = ctx.winEnd;
         hyps.forEach((h, i) => {
@@ -536,6 +592,58 @@ export class FollowSession {
       this.ms = Date.now() - t0;
       return this.tr;
     } finally { this.busy = false; }
+  }
+  /* ---- الانتقال والإلحاق ---- */
+  /* انتقال داخل المقطع إلى الكلمة j (قرأت من موضع بعيد عن موضع المتابعة):
+     ما بين الموضعين يصير «لم تُسمع» (skip) لا خطأً، والرجوع للخلف إعادة تُقيَّم من جديد */
+  jumpTo(j, tSec, heard = []) {
+    const b = this.tr.clone(), p0 = b.ptr;
+    if (p0 < b.N) { b.marks[p0].said = []; b.marks[p0].hes = false; }
+    for (let s = p0; s < j; s++) if (!b.marks[s].st) b._set(s, 'skip', tSec);
+    b.ptr = j; b.replay = -1; b.carry = []; b.started = false; b.lastProgress = tSec; b.okT = tSec; b.done = false; b.mute = tSec;
+    /* heard: كلمات من الموضع الجديد سُمعت قبل tSec وخرج صوتها من المخزن: الموافِقة منها تُقبل، وغيرها «لم تُسمع» */
+    for (const ok of heard) {
+      if (b.ptr >= b.N) break;
+      if (ok) b._ok({ t0: tSec, t1: tSec }); else { if (!b.marks[b.ptr].st) b._set(b.ptr, 'skip', tSec); b.ptr++; }
+    }
+    if (b.ptr >= b.N) b.done = true;
+    const cut = Math.max(this.base, Math.floor(tSec * SR) - Math.floor(0.3 * SR));
+    this.base0 = b; this.anchor = cut; this.skip = cut; this.merged = []; this._lh = null;
+    this.log = this.log.filter((h) => h.t0 < tSec - 0.05);
+    this.hyps = []; this.seen = []; this.lastCtx = null; this.hints = this.hints.filter((x) => x.t > tSec);
+    this.jumps++; this.lastRun = 0;
+    this._replay();
+  }
+  /* إلحاق كلمات بآخر المقطع (أكملت القراءة بعد نهايته) */
+  extend(more) {
+    const b = this.base0, W = b.words.concat(more);
+    b.words = W; b.N = W.length; b.done = b.ptr >= b.N;
+    while (b.marks.length < b.N) b.marks.push({ st: null, said: [], hes: false, rep: false, t: null });
+    this._replay();
+  }
+  // الصوت المخزَّن من الثانية tSec إلى الآن (لإكمال الاستماع في جلسة جديدة دون فقدان ما قيل)
+  audioFrom(tSec) {
+    const a = Math.max(0, Math.floor(tSec * SR) - this.base);
+    return this.buf.slice(Math.min(a, this.len), this.len);
+  }
+  // ما سُمع بعد آخر كلمة قُبلت ولم يُقبل: المثبَّت منه ثم الثابت من القراءة الحية
+  stray() {
+    const okT = this.tr.okT, keep = (h) => okT == null || h.t0 >= okT - 0.05;
+    return this.log.filter(keep).concat(this.hyps.filter((h) => h.stable && keep(h)));
+  }
+  // مدى التقرير [lo, hi): المضمون + ما قُرئ فعلاً
+  span(t = this.tr) {
+    let first = -1, last = -1;
+    for (let i = 0; i < t.N; i++) { const st = t.marks[i].st; if (st && st !== 'skip') { if (first < 0) first = i; last = i; } }
+    let lo = this.cLo, hi = this.cHi;
+    if (first >= 0) { lo = Math.min(lo, first); hi = Math.max(hi, last + 1); }
+    return lo < hi ? [lo, hi] : [0, 0];
+  }
+  finalReport() {
+    const t = this.tr, [lo, hi] = this.span(t), r = t.report(lo, hi);
+    r.lo = lo; r.hi = hi; r.total = t.N;
+    if (hi > lo) { r.a0 = t.words[lo].ayah; r.a1 = t.words[hi - 1].ayah; }
+    return r;
   }
   /* ما يُعرض حياً: التقدّم من القراءة الحية، أما علامات الخطأ فلا تظهر إلا بعد تثبيتها (لا إنذار عابر ثم يختفي) */
   view() {
