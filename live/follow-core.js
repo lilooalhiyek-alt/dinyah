@@ -250,9 +250,12 @@ export class Tracker {
       let ahead = false;
       if (h.w !== e && skel(h.w) !== skel(e)) for (let j = this.ptr + 1; j <= Math.min(this.N - 1, this.ptr + la); j++) if (this.E(j) === h.w) { ahead = true; break; }
       // 1) الكلمة المتوقعة (تنقبل فوراً)
-      if (!ahead && wordMatch(h.w, e)) { this._ok(h); okF(h); continue; }
+      /* أثناء النطق: الكلمة الأخيرة المسموعة قد تكون نصف كلمة («الرحـ») والمطابقة متسامحة، فلا نُظهرها حتى تكتمل حرفياً أو تثبت.
+         (لا يمس الحكم النهائي: فيه كل الكلمات ثابتة) */
+      const whole = (w) => w === e || skel(w) === skel(e);
+      if (!ahead && wordMatch(h.w, e)) { if (!stable && !whole(h.w)) break; this._ok(h); okF(h); continue; }
       // كلمتين مسموعة = كلمة واحدة متوقعة، أو العكس
-      if (next && e.length >= 4 && wordMatch(h.w + next.w, e) && !wordMatch(next.w, e2 || '')) { this._ok({ ...h, t1: next.t1 }); okF(next); k++; continue; }
+      if (next && e.length >= 4 && wordMatch(h.w + next.w, e) && !wordMatch(next.w, e2 || '')) { if (!(stable && (next.old || next.stable || ctx.flush)) && !whole(h.w + next.w)) break; this._ok({ ...h, t1: next.t1 }); okF(next); k++; continue; }
       if (e2 && stable && e.length + e2.length >= 5 && lev(h.w, e + e2) <= 1) { this._ok(h); if (!this.done) this._ok(h); okF(h); continue; }
       if (!stable) break; // الكلمة لسه تتغير، ننتظر
 

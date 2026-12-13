@@ -768,7 +768,7 @@ function rangeWords(s, from, to) {
 let LINES = null, linesP = null;
 function loadLines() {
   if (LINES || linesP) return linesP;
-  return (linesP = fetch('data/lines.json').then((r) => r.json()).then((d) => { LINES = d; if (rc.state === 'rec' || rc.state === 'review') renderRecite(); }).catch(() => { linesP = null; }));
+  return (linesP = fetch('data/lines.json').then((r) => r.json()).then((d) => { LINES = d; if ((rc.state === 'rec' || rc.state === 'ready') || rc.state === 'review') renderRecite(); }).catch(() => { linesP = null; }));
 }
 /* كلمات المصحف بالتتابع من موضع: {s, a, i, w, mk (علامات الوقف بعدها), end (آخر كلمة في الآية)} */
 function* quranWords(s, a, skip) {
@@ -863,8 +863,8 @@ function fitPanel() {
   fs = Math.round(fs * 10) / 10; rc.fit = flow ? { flow: true } : fs < base ? { fs } : {};
   if (flow) { pg.classList.add('flow'); pg.style.fontSize = ''; }
 }
-document.fonts?.addEventListener?.('loadingdone', () => { if (rc.state === 'rec' || rc.state === 'review') fitPanel(); });
-window.addEventListener('resize', () => { if (rc.state === 'rec' || rc.state === 'review') fitPanel(); });
+document.fonts?.addEventListener?.('loadingdone', () => { if ((rc.state === 'rec' || rc.state === 'ready') || rc.state === 'review') fitPanel(); });
+window.addEventListener('resize', () => { if ((rc.state === 'rec' || rc.state === 'ready') || rc.state === 'review') fitPanel(); });
 let recorder = null, recStream = null, recTimer = null;
 
 /* ---------- المتابعة التلقائية: مستمع يعمل على جهاز الحافظة نفسه (live/) ويكشف الكلمات وهي تقرأ ---------- */
@@ -873,7 +873,7 @@ const Follow = {
   ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
   load() {
     if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
-    try { this.w = new Worker('live/follow-worker.js?v=9', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
+    try { this.w = new Worker('live/follow-worker.js?v=10', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
     this.w.onmessage = (e) => this.msg(e.data);
     this.w.onerror = () => { if (!this.ready) { this.err = 'load'; this.ui(); } };
     this.w.postMessage({ type: 'load' });
@@ -1044,7 +1044,8 @@ function renderRecite() {
       ${rc.err ? `<div class="card" style="border-color:var(--warn)"><b>${esc(rc.err)}</b>
         <p class="small muted" style="margin-top:6px">حلول بديلة:</p>
         <ol class="small" style="margin:0;padding-inline-start:20px"><li>تأكدي من السماح للموقع باستخدام الميكروفون (في الآيفون: الإعدادات ← Safari ← الميكروفون ← سماح)، ثم حاولي مرة أخرى.</li><li>أو أرسلي تسميعك كرسالة صوتية لبوت الحلقة في تيليجرام${CONFIG.telegramBot ? '' : ' (يتفعّل قريباً)'}.</li></ol></div>` : ''}`;
-  } else if (rc.state === 'rec') {
+  } else if (rc.state === 'rec' || rc.state === 'ready') {
+    const RDY = rc.state === 'ready';
     /* شاشة التسجيل بكامل الصفحة: الآيات كصفحة مصحف، والأدوات في شريط سفلي، وزر الإنهاء يمين الأسفل */
     const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
     const EYE = rc.peek ? '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' : '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>';
@@ -1054,19 +1055,20 @@ function renderRecite() {
     recBox = `<div class="recfs" role="dialog" aria-modal="true" aria-label="التسميع">
       <div class="rf-top">
         <b class="rf-sura">${esc(sur.name)}</b>
-        <span class="pill rec${rc.paused ? ' paused' : ''}"><i></i><span id="timer">${fmtDur(((rc.paused ? rc.pauseAt : Date.now()) - rc.t0) / 1000)}</span></span>
+        ${RDY ? '<span class="pill"><span id="timer">0:00</span></span>' : `<span class="pill rec${rc.paused ? ' paused' : ''}"><i></i><span id="timer">${fmtDur(((rc.paused ? rc.pauseAt : Date.now()) - rc.t0) / 1000)}</span></span>`}
         ${rc.type === 0 ? '' : `<span class="pill er" title="ملاحظات المتابعة">⚠ <b id="errN">${nb(errCount())}</b></span>`}
         <span class="rf-meta">ص ${AR(pg0)} · ج ${AR(jz)}</span>
         <button class="rbtn sm" data-act="dark" aria-label="الوضع الليلي" aria-pressed="${!!S.settings.dark}">${ic(MOON)}</button>
+        ${RDY ? `<button class="rbtn sm" data-act="readyBack" aria-label="رجوع">${ic('<path d="M6 6l12 12M18 6 6 18"/>')}</button>` : ''}
       </div>
       <div class="rf-page">${recitePanel(false)}</div>
-      ${rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
+      ${RDY ? '<p class="livenote" id="liveNote">اضغطي الزر الأخضر وابدئي التسميع</p>' : rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
       <div class="rf-bar">
-        <div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسميع"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>${rc.paused ? '<em class="pz" aria-hidden="true">❚❚</em>' : '<em class="live" aria-hidden="true"></em>'}</button><span>إنهاء</span></div>
+        ${RDY ? `<div class="rf-mic idle"><button class="rf-stop" data-act="rec" aria-label="ابدئي التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>ابدئي</span></div>` : `<div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسميع"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>${rc.paused ? '<em class="pz" aria-hidden="true">❚❚</em>' : '<em class="live" aria-hidden="true"></em>'}</button><span>إنهاء</span></div>`}
         ${rc.type === 0 ? '<div class="rf-tools"></div>' : `<div class="rf-tools">
           <div class="rt"><button class="rbtn ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}" aria-label="${rc.peek ? 'إخفاء الآيات' : 'إظهار الآيات'}">${ic(EYE)}</button><span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></div>
-          <div class="rt"><button class="rbtn" data-act="hint" aria-label="تلميح بكلمة">${ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>تلميح</span></div>
-          <div class="rt"><button class="rbtn" data-act="ayahDone" aria-label="كشف بقية الآية">${ic('<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>')}</button><span>الآية</span></div>
+          <div class="rt"><button class="rbtn" data-act="hint" aria-label="تلميح بكلمة"${RDY ? ' disabled' : ''}>${ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>تلميح</span></div>
+          <div class="rt"><button class="rbtn" data-act="ayahDone" aria-label="كشف بقية الآية"${RDY ? ' disabled' : ''}>${ic('<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>')}</button><span>الآية</span></div>
         </div>`}
       </div>
     </div>`;
@@ -1085,8 +1087,23 @@ function renderRecite() {
       <div class="stack"><button class="btn block" data-act="recAgain">ابدئي التسميع النهائي</button><button class="btn ghost block" data-act="recAgain">تدرّبي مرة أخرى</button></div></div>`;
   } else {
     recBox = `<div style="text-align:center;padding:10px 0"><div style="font-size:3rem" aria-hidden="true">✓</div><h2>اعتُمد تسميعكِ وأُرسل تقريره للمعلمة</h2>
-      <p class="muted">${CONFIG.telegramBot ? 'سيصلكِ إشعار في تيليجرام فور صدور تقييمكِ.' : 'سيظهر تقييمكِ في صفحة الحلقة فور أن تقيّمه المعلمة.'}</p>
-      <button class="btn ghost" data-act="recAgain">تسميع جديد</button></div>`;
+      </div>
+      <div class="card" style="margin:6px 0 0">
+        <b>كيف تطّلعين على تقييمكِ في التطبيق؟</b>
+        <ol class="small" style="margin:8px 0;padding-inline-start:22px;line-height:1.9;list-style:arabic-indic">
+          <li>افتحي القائمة ☰ ثم «حلقتي».</li>
+          <li>في «تسميعاتي» تجدين هذا التسميع مكتوباً عليه «بانتظار التقييم»، وتظهر الدرجة مكانها حين تقيّمه المعلمة.</li>
+          <li>اضغطي عليه لتري التقييم كاملاً: الكلمات التي عليها ملاحظة، وملاحظة المعلمة، وتسجيلكِ.</li>
+        </ol>
+        <a class="btn block" href="#halaqa">افتحي «حلقتي»</a>
+      </div>
+      ${CONFIG.telegramBot ? `<div class="card" style="margin:10px 0 0">
+        <b>ويمكنكِ المتابعة عبر تيليجرام أيضاً</b>
+        <p class="small" style="margin:6px 0">يصلكِ فيه إشعار فور صدور التقييم بالدرجة، ونسخة دائمة من تسجيلكِ.</p>
+        <p class="small muted" style="margin:0"><b>الفرق:</b> في التطبيق التقييم كاملاً بالتفصيل كلمةً كلمة مع ملاحظة المعلمة. وفي تيليجرام تنبيه سريع بالدرجة دون أن تفتحي التطبيق.</p>
+        ${tgState.linked === false ? '<button class="btn ghost block sm" style="margin-top:10px" data-act="tgLink">اربطي تيليجرام</button>' : ''}
+      </div>` : ''}
+      <div style="text-align:center;margin-top:12px"><button class="btn ghost" data-act="recAgain">تسميع جديد</button></div>`;
   }
   /* بعد الإنهاء: نعرض النتيجة وحدها (الاستماع والإرسال)، بلا نموذج اختيار المقطع */
   if (rc.state === 'review' || rc.state === 'sent') {
@@ -1125,8 +1142,8 @@ function renderRecite() {
   $('#rs').addEventListener('change', fix); $('#rf').addEventListener('change', fix); $('#rt').addEventListener('change', fix);
   if (rc.state === 'rec' && !rc.paused) tick();
   if (rc.type !== 0) Follow.load();
-  if (rc.state === 'rec' || rc.state === 'review') { if (!LINES) loadLines(); else { fitPanel(); document.fonts?.ready.then(() => fitPanel()); } }
-  document.body.classList.toggle('rfs', rc.state === 'rec');
+  if (rc.state === 'rec' || rc.state === 'ready' || rc.state === 'review') { if (!LINES) loadLines(); else { fitPanel(); document.fonts?.ready.then(() => fitPanel()); } }
+  document.body.classList.toggle('rfs', rc.state === 'rec' || rc.state === 'ready');
 }
 const nb = (n) => (n ? AR(n) : '');
 const errCount = () => (rc.marks || []).filter(Boolean).length;
@@ -1173,9 +1190,11 @@ async function recToTg(item, b) {
 function setBlob(b) { keepRec(b); if (rc.cut) { rc.cut = false; toast('أوقف الجهاز الميكروفون (مكالمة أو قفل الشاشة). حُفظ ما سجّلتِه.'); } if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
   if (rc.fromMushaf) { rc.fromMushaf = false; history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
 async function startRec() {
-  rc.err = ''; Fx.unlock(); Fx.click(true);
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { rc.err = 'هذا المتصفح لا يدعم التسجيل.'; renderRecite(); return; }
-  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { rc.err = 'تعذّر تشغيل الميكروفون. تأكدي من السماح للموقع باستخدامه.'; renderRecite(); return; }
+  rc.err = ''; Fx.unlock(); Fx.click(true); rc.starting = true;
+  const note0 = $('#liveNote'); if (note0) { note0.textContent = 'لحظة… يجهَّز الميكروفون'; note0.className = 'livenote gold'; }
+  const fail = (msg) => { rc.starting = false; rc.err = msg; if (rc.state === 'ready') rc.state = 'idle'; renderRecite(); };
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { fail('هذا المتصفح لا يدعم التسجيل.'); return; }
+  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { fail('تعذّر تشغيل الميكروفون. تأكدي من السماح للموقع باستخدامه.'); return; }
   /* بعض الأجهزة يكون ميكروفونها الافتراضي جهازاً وهمياً (مغيّر صوت ونحوه) لا يلتقط شيئاً: نختار الميكروفون الحقيقي */
   try {
     const fake = (l) => /virtual|voice ?changer|vb-audio|cable|voicemeeter|stereo mix|soundflower|blackhole/i.test(l || '');
@@ -1204,7 +1223,7 @@ async function startRec() {
   try { rc.wake = await navigator.wakeLock?.request('screen'); } catch { rc.wake = null; }
   recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.paused = false; rc.cut = false;
   if (rc.type !== 0) await Follow.start(recStream, ws0, off);
-  rc.state = 'rec'; renderRecite();
+  rc.starting = false; rc.state = 'rec'; renderRecite();
 }
 function refreshPanel() {
   const old = $('#rv'); if (!old) return;
@@ -1654,7 +1673,7 @@ const ACT = {
   size: (el) => { S.settings.size = +el.dataset.v; save(); applyLook(); me() ? route() : renderOnboard(); },
   dark: () => {
     S.settings.dark = !S.settings.dark; save(); applyLook();
-    if (rc.state === 'rec') { const b = $('[data-act="dark"].rbtn'); if (b) b.setAttribute('aria-pressed', !!S.settings.dark); return; }
+    if ((rc.state === 'rec' || rc.state === 'ready')) { const b = $('[data-act="dark"].rbtn'); if (b) b.setAttribute('aria-pressed', !!S.settings.dark); return; }
     me() ? route() : renderOnboard();
   },
   look: (el) => { const v = el.dataset.v; S.settings.dark = v === 'dark'; S.settings.hc = v === 'hc'; save(); applyLook(); route(); },
@@ -1825,7 +1844,7 @@ const ACT = {
   rtype: (el) => { rc.type = +el.dataset.v; renderRecite(); },
   useWird: () => { const w = wird(); rc.s = w.s; rc.from = w.from; rc.to = w.to; renderRecite(); },
   reviewTaj: () => reviewTaj(),
-  rec: () => startRec(),
+  rec: () => { if (rc.starting || rc.state === 'rec') return; startRec(); },
   /* من صفحة المصحف: تسميع آيات السورة الأولى في الصفحة الظاهرة */
   recPage: () => {
     const list = Q.pages[S.page || 1], cnt = {};
@@ -1833,10 +1852,14 @@ const ACT = {
     const s0 = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || b - a)[0], as = list.filter((x) => x[0] === s0).map((x) => x[1]);
     rc.s = s0; rc.from = Math.min(...as); rc.to = Math.max(...as); rc.state = 'idle'; rc.err = '';
     rc.fromMushaf = true;
+    /* لا يبدأ التسجيل تلقائياً: تظهر شاشة التسميع والزر متوقف حتى تضغطه */
+    const off = rangeWords(rc.s, rc.from, rc.to).filter((x) => x.a === 0).length;
+    rc.state = 'ready'; rc.pos = off; rc.peek = false; rc.hints = []; rc.marks = []; rc.autoEnd = false; rc.paused = false;
     history.replaceState(null, '', '#recite');
-    startRec();
+    renderRecite();
   },
-  recStop: () => { Fx.click(false); stopRec(false); },
+  readyBack: () => { rc.state = 'idle'; if (rc.fromMushaf) { rc.fromMushaf = false; history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); },
+  recStop: () => { if (Date.now() - rc.t0 < 1200) return; /* نقرة مزدوجة غير مقصودة لحظة البدء لا تُنهي التسجيل */ Fx.click(false); stopRec(false); },
   /* إيقاف مؤقت ومتابعة: لا يُحسب وقت التوقف ولا يسمع المستمع شيئاً أثناءه */
   pause: () => {
     if (rc.state !== 'rec' || !recorder) return;
@@ -1987,6 +2010,7 @@ $('#drawer').addEventListener('click', (e) => { const a = e.target.closest('a[hr
 window.addEventListener('hashchange', () => {
   /* أثناء التسجيل: زر الرجوع أو أي تنقل لا يُضيع التسجيل، يبقى مستمراً حتى تضغط ■ */
   if (rc.state === 'rec' && recorder && recorder.state !== 'inactive') { if (location.hash !== '#recite') { history.replaceState(null, '', '#recite'); toast('التسجيل مستمر. اضغطي ■ لإنهائه.'); } return; }
+  if (rc.state === 'ready' && location.hash !== '#recite') { rc.state = 'idle'; rc.fromMushaf = false; }
   closeDrawer(); route();
 });
 
