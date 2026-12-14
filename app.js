@@ -809,6 +809,70 @@ function recLines() {
   if (from === 1 && out[0].t !== 'h') out.unshift({ t: 'h', s, p: out[0].p });
   return out;
 }
+/* ---- شاشة التسميع صفحةً صفحة كالمصحف ---- */
+const PL = new Map();
+/* أسطر صفحة واحدة من المصحف بترتيبها الحقيقي */
+function pageLines(p) {
+  if (!LINES || !LINES[p]) return null;
+  if (PL.has(p)) return PL.get(p);
+  const P = LINES[p], it = quranWords(...P.f), pl = [];
+  P.l.forEach((L) => {
+    if (typeof L === 'number') { const items = []; for (let n = 0; n < L; n++) { const x = it.next().value; if (x) items.push(x); } pl.push({ t: 'w', items, p }); }
+    else pl.push(L === 'b' ? { t: 'b', p } : { t: 'h', s: +L.slice(1), p });
+  });
+  pl.forEach((l, k) => { if (l.t === 'b') l.s = pl.slice(k + 1).find((x) => x.t === 'w')?.items[0]?.s; });
+  PL.set(p, pl); return pl;
+}
+/* في أي صفحة تقع هذه الكلمة (الآية الطويلة قد تمتد إلى الصفحة التالية) */
+function wordPage(s, a, i) {
+  const p0 = ayahPage(s, Math.max(1, a));
+  if (!LINES) return p0;
+  if (a < 1) { for (const p of [p0, p0 - 1]) if (pageLines(p)?.some((l) => l.t === 'b' && l.s === s)) return p; return p0; }
+  for (let p = p0; p <= Math.min(604, p0 + 2); p++) if (pageLines(p)?.some((l) => l.t === 'w' && l.items.some((x) => x.s === s && x.a === a && x.i === i))) return p;
+  return p0;
+}
+/* صفحة موضع القراءة الحالي، والصفحة المعروضة (قد تكون غيرها إذا قلّبت القارئة بيدها) */
+function followPage() {
+  const ws = rangeWords(rc.s, rc.from, rc.to), x = ws[Math.min(rc.pos || 0, ws.length - 1)];
+  return x ? wordPage(rc.s, x.a, x.i) : ayahPage(rc.s, Math.max(1, rc.from));
+}
+const viewPage = () => rc.vp || followPage();
+/* مقطع الصفحة: آيات السورة الغالبة فيها */
+function pagePassage(pg) {
+  const list = Q.pages[pg], cnt = {};
+  list.forEach((x) => { cnt[x[0]] = (cnt[x[0]] || 0) + 1; });
+  const s0 = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || b - a)[0], as = list.filter((x) => x[0] === s0).map((x) => x[1]);
+  return { s: s0, from: Math.min(...as), to: Math.max(...as) };
+}
+/* تقليب الصفحة باليد في شاشة التسميع */
+function recTurn(d) {
+  if (!LINES || (rc.state !== 'rec' && rc.state !== 'ready')) return;
+  const n = viewPage() + d; if (n < 1 || n > 604) return;
+  if (rc.state === 'ready') {
+    /* قبل بدء التسجيل: الصفحة التي تقلّبين إليها تصير هي المقطع */
+    const pp = pagePassage(n); rc.s = pp.s; rc.from = pp.from; rc.to = pp.to; rc.err = '';
+    rc.pos = rangeWords(rc.s, rc.from, rc.to).filter((x) => x.a === 0).length; rc.hints = []; rc.marks = []; rc.vp = null; rc.fit = null; rc.flip = d;
+    if (rc.fromMushaf) S.page = n;
+    renderRecite(); return;
+  }
+  /* أثناء التسجيل: تقليب للنظر فقط، والمتابعة تنتقل حين تسمع القراءة من الموضع الجديد */
+  rc.vp = n === followPage() ? null : n; rc.vpAt = Date.now(); Follow.view(rc.vp);
+  refreshPanel();
+}
+function bindRecSwipe(el) {
+  if (!el) return; let x0 = null, y0 = null;
+  el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) recTurn(dx > 0 ? 1 : -1);
+  });
+}
+function turnFx(d) { const box = $('.rf-page'); if (!box) return; box.scrollTop = 0; box.classList.remove('flipN', 'flipP'); void box.offsetWidth; box.classList.add(d > 0 ? 'flipN' : 'flipP'); }
+function pageMeta(p) {
+  const x = Q.pages[p]?.[0], el = $('#rfMeta'), nm = $('#rfSura');
+  if (el) el.textContent = `ص ${AR(p)}${x ? ' · ج ' + AR(sura(x[0]).j[x[1] - 1]) : ''}`;
+  if (nm) nm.textContent = sura(rc.vp && x ? pagePassage(p).s : rc.s).name;
+}
 /* تهيئة النص لخط المجمع: التنوين المتتابع بحركات التنوين العادية */
 const qf = (w) => w.replace(/[\u08F0-\u08F2]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x08F0 + 0x064B))
   /* الياء: منقوطة وسط الكلمة، وغير منقوطة في آخرها كما في المصحف */
@@ -818,15 +882,17 @@ const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.6 4
 function recitePanel(done) {
   const ws = rangeWords(rc.s, rc.from, rc.to), hk = new Set(rc.hints.map((h) => h.k)), all = rc.type === 0;
   const J = new Map(ws.map((x, j) => [`${x.a}:${x.i}`, j]));
+  /* أثناء التسميع نعرض صفحة مصحف واحدة (تُقلَّب كالكتاب)، وما ليس من المقطع فيها يبقى مخفياً كغيره */
+  const paged = !done && !!LINES && (rc.state === 'rec' || rc.state === 'ready');
   const word = (x, j) => {
     const txt = esc(qf(x.w)) + (x.mk ? `<span class="wm">${esc(x.mk)}</span>` : '');
-    if (j == null) return `<span class="ctx">${txt}</span>`;
+    if (j == null) return paged && !all ? (rc.peek ? `<span class="w peek">${txt}</span>` : `<span class="hw" aria-hidden="true">${txt}</span>`) : `<span class="ctx">${txt}</span>`;
     const k = `${rc.s}:${x.a}:${x.i}`;
-    if (all || done || j < rc.pos) return `<span class="w ${hk.has(k) ? 'hint' : rc.marks?.[j] || ''}${!done && !all && j === rc.pos - 1 ? ' now' : ''}">${txt}</span>`;
+    if (all || done || (j < rc.pos && rc.marks?.[j] !== 'skip')) return `<span class="w ${hk.has(k) ? 'hint' : rc.marks?.[j] || ''}${!done && !all && j === rc.pos - 1 ? ' now' : ''}">${txt}</span>`;
     return rc.peek && !done ? `<span class="w peek">${txt}</span>` : `<span class="hw" aria-hidden="true">${txt}</span>`;
   };
   const med = (a) => `<span class="am">${AR(a)}</span>`;
-  const lines = recLines();
+  const lines = paged ? pageLines(viewPage()) : recLines();
   if (!lines) {
     /* احتياط قبل تحميل ترتيب الأسطر: نص منساب */
     let html = '';
@@ -838,7 +904,7 @@ function recitePanel(done) {
     if (l.p !== lastP) { html += `<div class="pgsep"><span>${AR(lastP)}</span></div>`; lastP = l.p; }
     if (l.t === 'h') html += `<div class="sh"><span>${STAR}<b>سورة ${esc(sura(l.s).name)}</b>${STAR}</span></div>`;
     else if (l.t === 'b') {
-      const bw = ws.filter((x) => x.a === 0);
+      const bw = !paged || l.s === rc.s ? ws.filter((x) => x.a === 0) : [];
       html += `<div class="ml mb">${bw.length ? bw.map((x) => word(x, J.get(`0:${x.i}`))).join(' ') : `<span class="ctx">${esc(qf(BASMALA))}</span>`}</div>`;
     } else {
       const last = l.items[l.items.length - 1], c = l.p <= 2 || (last.end && last.a === sura(last.s).a.length);
@@ -873,12 +939,13 @@ const Follow = {
   ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
   load() {
     if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
-    try { this.w = new Worker('live/follow-worker.js?v=10', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
+    try { this.w = new Worker('live/follow-worker.js?v=11', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
     this.w.onmessage = (e) => this.msg(e.data);
     this.w.onerror = () => { if (!this.ready) { this.err = 'load'; this.ui(); } };
     this.w.postMessage({ type: 'load' });
   },
   msg(m) {
+    if (m.sid != null && m.sid !== this.sid) return; // رسالة من جلسة سابقة (قبل الانتقال إلى موضع آخر)
     if (m.type === 'progress') { this.p = m.p; this.ui(); }
     else if (m.type === 'ready') {
       this.ready = true; this.ui();
@@ -893,6 +960,8 @@ const Follow = {
       else if (this.on) { this.halt(); const n = $('#liveNote'); if (n) { n.textContent = 'توقفت المتابعة التلقائية بسبب خطأ، أكملي بالأزرار. (' + String(m.msg || '').slice(0, 60) + ')'; n.className = 'livenote bad'; } }
     }
     else if (m.type === 'words') this.words = m.words;
+    else if (m.type === 'locate') onLocate(m);
+    else if (m.type === 'nofinal') { const ws = this.waiters; this.waiters = []; ws.forEach((f) => f(null)); }
     else if (m.type === 'state') {
       if (m.final) { this.lastFinal = m; const ws = this.waiters; this.waiters = []; ws.forEach((f) => f(m)); }
       else onFollow(m);
@@ -917,27 +986,38 @@ const Follow = {
         this.node.onaudioprocess = (e) => send(new Float32Array(e.inputBuffer.getChannelData(0)));
         const mute = this.ctx.createGain(); mute.gain.value = 0; this.src.connect(this.node); this.node.connect(mute); mute.connect(this.ctx.destination);
       }
-      this.words = null; this.lastFinal = null; this.on = true;
-      this.w.postMessage({ type: 'start', tokens: ws.map((x) => x.w), ayahOf: ws.map((x) => x.a), sampleRate: this.ctx.sampleRate });
+      this.words = null; this.lastFinal = null; this.on = true; this.sid = (this.sid || 0) + 1;
+      /* lock: المقطع اختارته من نموذج التسميع (وردها مثلاً)، فإذا أتمّته بقيت النتيجة له. ومن صفحة المصحف تتابعها المتابعة أينما قرأت */
+      this.w.postMessage({ type: 'start', sid: this.sid, s: rc.s, lock: !rc.fromMushaf, tokens: ws.map((x) => x.w), ayahOf: ws.map((x) => x.a), raws: ws.map((x) => x.i), sampleRate: this.ctx.sampleRate });
       return true;
     } catch { this.halt(); return false; }
   },
   hint(n) { if (this.on) this.w.postMessage(n ? { type: 'hint', st: 'man', n } : { type: 'hint' }); },
+  /* أثناء التسجيل: القارئة تقرأ من موضع آخر في المصحف، فالمقطع صار ذلك الموضع. نكمل بالميكروفون نفسه */
+  retarget(ws, off) {
+    if (!this.on) return;
+    this.off = off; this.words = null; this.lastFinal = null; this.sid++; ws = ws.slice(off);
+    this.w.postMessage({ type: 'start', sid: this.sid, s: rc.s, tokens: ws.map((x) => x.w), ayahOf: ws.map((x) => x.a), raws: ws.map((x) => x.i), sampleRate: this.ctx.sampleRate, resume: true, free: true });
+  },
+  /* أكملت القراءة بعد نهاية المقطع: نُلحق الآيات التالية بالجلسة نفسها */
+  extend(more) { if (!this.on) return; this.lastFinal = null; this.w.postMessage({ type: 'extend', sid: this.sid, tokens: more.map((x) => x.w), ayahOf: more.map((x) => x.a), raws: more.map((x) => x.i) }); },
+  /* الصفحة التي قلّبت إليها بيدها (ترجّح موضعها إذا تكررت العبارة في المصحف) */
+  view(p) { if (this.on) this.w.postMessage({ type: 'view', p: p || 0 }); },
   halt() {
     this.on = false;
     try { this.node?.disconnect(); this.src?.disconnect(); } catch { /* لا شيء */ }
     try { this.ctx?.close(); } catch { /* لا شيء */ }
     this.ctx = this.src = this.node = null;
   },
-  /* تنهي الجلسة وتعيد التقرير النهائي (أو null بعد ١٥ ثانية) */
+  /* تنهي الجلسة وتعيد التقرير النهائي. المحرك يبقى يسمع بعد إتمام المقطع، فنطلب التقرير منه دائماً عند الإنهاء؛
+     وإن لم يُجب خلال ١٥ ثانية نكتفي بآخر تقرير وصل */
   stop() {
     if (!this.on) return Promise.resolve(null);
-    const lf = this.lastFinal; this.halt();
-    if (lf) return Promise.resolve(lf); // أتمّت المقطع قبل الضغط على إنهاء: التقرير النهائي وصل من قبل
+    const lf = this.lastFinal, sid = this.sid; this.halt();
     return new Promise((res) => {
-      const t = setTimeout(() => res(null), 15000);
-      this.waiters.push((m) => { clearTimeout(t); res(m); });
-      this.w.postMessage({ type: 'stop' });
+      const t = setTimeout(() => { this.waiters = []; res(lf); }, 15000);
+      this.waiters.push((m) => { clearTimeout(t); res(m || lf); });
+      this.w.postMessage({ type: 'stop', sid });
     });
   },
   /* رقم كلمة المحرك ← رقم الكلمة في المقطع */
@@ -953,7 +1033,7 @@ function followText() {
   if (Follow.ready) return '<b style="color:var(--ok)">✓ المتابعة التلقائية جاهزة</b><br><span class="muted">ستظهر الكلمات أمامكِ وحدها كلما قرأتِها.</span>';
   return `<b>جاري تجهيز المتابعة التلقائية… ${AR(Math.round(Follow.p * 100))}٪</b><br><span class="muted">في المرة الأولى فقط: انتظري حتى يكتمل العدّ إلى ١٠٠٪ ثم ابدئي (نحو ٣٥ ميجا، ويُفضَّل الواي فاي). بعدها يعمل فوراً في كل مرة.</span>`;
 }
-const MARK_CLS = { sub: 'err', omit: 'err', fixed: 'fx' };
+const MARK_CLS = { sub: 'err', omit: 'err', fixed: 'fx', skip: 'skip' };
 /* تحديث حي من المستمع أثناء التسجيل */
 const Fx = {
   ctx: null, sw: null,
@@ -998,10 +1078,17 @@ function onFollow(m) {
   const ws = rangeWords(rc.s, rc.from, rc.to), pos = Follow.tok(m.ptr, ws.length);
   rc.marks = rc.marks || [];
   const errs0 = rc.marks.filter((c) => c === 'err').length;
-  m.marks.forEach((x, i) => { const c = MARK_CLS[x[0]]; if (c) rc.marks[Follow.tok(i, ws.length)] = c; });
+  m.marks.forEach((x, i) => { const c = MARK_CLS[x[0]], j = Follow.tok(i, ws.length); if (c) rc.marks[j] = c; else if (x[0] && rc.marks[j] === 'skip') rc.marks[j] = undefined; /* قُرئت الآن بعد أن كانت متروكة */ });
   if (rc.marks.filter((c) => c === 'err').length > errs0) Fx.err();
   if (m.heard !== rc.lastHeard || m.ptr !== rc.lastPtr) { rc.lastHeard = m.heard; rc.lastPtr = m.ptr; (rc.dbg = rc.dbg || []).push([m.audioSec, m.ptr, m.heard, m.ms]); if (rc.dbg.length > 1500) rc.dbg.splice(0, 300); }
-  if (pos > rc.pos) { rc.pos = pos; refreshPanel(); }
+  /* jumps: المحرك انتقل إلى موضع آخر داخل المقطع (للأمام أو للخلف)، فنتبعه ولو رجع */
+  const jumped = (m.jumps || 0) !== (rc.jumpSeq || 0); rc.jumpSeq = m.jumps || 0;
+  if (pos > rc.pos || (jumped && pos !== rc.pos)) {
+    rc.pos = pos;
+    /* الصفحة المعروضة تتبع موضع القراءة، إلا إذا قلّبت بيدها قبل لحظات إلى صفحة أخرى */
+    if (rc.vp && (jumped || Date.now() - (rc.vpAt || 0) > 8000 || followPage() === rc.vp)) { rc.vp = null; Follow.view(0); }
+    refreshPanel();
+  }
   const en = $('#errN'); if (en) en.textContent = nb(errCount());
   const cur = m.marks[m.ptr], note = $('#liveNote');
   Follow.lvl = Math.max(Follow.lvl, m.level || 0);
@@ -1014,18 +1101,57 @@ function onFollow(m) {
   if (m.done && !rc.autoEnd) { rc.autoEnd = true; }
   if (rc.autoEnd && note) { note.textContent = 'أتممتِ المقطع ✓ اضغطي ■ للإنهاء، أو أكملي القراءة.'; note.className = 'livenote ok'; }
 }
+/* المتابعة سمعت القارئة تقرأ من موضع خارج المقطع الحالي (m: السورة والآية والكلمة) */
+function onLocate(m) {
+  if (rc.state !== 'rec' || !Follow.on || rc.type === 0) return;
+  const P = sura(m.s).p, pg = P[m.a - 1];
+  if (m.s === rc.s && m.a > rc.to && pg <= ayahPage(rc.s, rc.to) + 1) {
+    /* أكملت بعد نهاية المقطع: نُلحق ما بعده حتى آخر صفحة الموضع الجديد، والنتيجة تبقى واحدة متصلة */
+    let to2 = m.a; while (to2 < P.length && P[to2] <= pg) to2++;
+    const more = rangeWords(rc.s, rc.to + 1, to2);
+    rc.to = to2; rc.autoEnd = false;
+    Follow.extend(more); refreshPanel();
+    return;
+  }
+  /* موضع آخر من المصحف: المقطع يصير آيات تلك الصفحة من تلك السورة، ونسجّل الانتقال ليظهر في التقرير */
+  const ws0 = rangeWords(rc.s, rc.from, rc.to), cur = ws0[Math.min(rc.pos, ws0.length - 1)];
+  (rc.moves = rc.moves || []).push({ t: Math.round((Date.now() - rc.t0) / 1000), from: [rc.s, Math.max(1, cur ? cur.a : rc.from)], to: [m.s, m.a], ...(m.sum ? { leg: { s: rc.s, ...m.sum } } : {}) });
+  let f = m.a, t = m.a; while (f > 1 && P[f - 2] === pg) f--; while (t < P.length && P[t] === pg) t++;
+  rc.s = m.s; rc.from = f; rc.to = t;
+  const ws = rangeWords(rc.s, rc.from, rc.to), off = ws.filter((x) => x.a === 0).length;
+  rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.jumpSeq = 0; rc.vp = null; rc.fit = null; rc.flip = 1;
+  Follow.retarget(ws, off);
+  renderRecite();
+  toast(`انتقلنا إلى سورة ${sura(m.s).name}، الآية ${AR(m.a)}`);
+}
+const moveText = (v) => `من سورة ${sura(v.from[0]).name} (الآية ${AR(v.from[1])}) إلى سورة ${sura(v.to[0]).name} (الآية ${AR(v.to[1])})`;
+/* خلاصة ما قُرئ في موضع قبل الانتقال عنه */
+const legText = (g) => `سورة ${sura(g.s).name} (${AR(g.a0)}${g.a1 !== g.a0 ? ' – ' + AR(g.a1) : ''}): سُمع ${AR(g.reached)} من ${AR(g.words)} كلمة، ناقصة ${AR(g.omit)}، مُبدلة ${AR(g.sub)}`;
+const legsOf = (mv) => (mv || []).filter((v) => v.leg && v.leg.reached >= 3).map((v) => legText(v.leg));
 /* التقرير النهائي ← meta.auto بمفاتيح "سورة:آية:كلمة" التي تقرؤها شاشة التقييم */
 function autoFromReport(m) {
-  const r = m?.report; if (!r) return null;
-  const ws = rangeWords(rc.s, rc.from, rc.to), key = (i) => { const x = ws[Follow.tok(i, ws.length)]; return x ? `${rc.s}:${x.a}:${x.i}` : null; };
-  const au = { omit: [], sub: [], hes: [], score: r.score, reached: r.reached, words: r.words };
-  rc.marks = [];
+  const r = m?.report; if (!r || !r.words) return null;
+  const ws = rangeWords(rc.s, rc.from, rc.to), at = (i) => ws[Follow.tok(i, ws.length)], K = (x) => `${rc.s}:${x.a}:${x.i}`;
+  const au = { omit: [], sub: [], hes: [], score: r.score, reached: r.reached, words: r.words }, cls = new Map();
   r.notes.forEach((n) => {
-    const k = key(n.i), j = Follow.tok(n.i, ws.length); if (!k) return;
-    if (n.kind === 'omit') { au.omit.push(k); rc.marks[j] = 'err'; }
-    else if (n.kind === 'sub' || n.kind === 'fixed') { au.sub.push({ k, said: (n.said || []).join(' ') }); rc.marks[j] = n.kind === 'sub' ? 'err' : 'fx'; }
+    const x = at(n.i); if (!x) return; const k = K(x);
+    if (n.kind === 'omit') { au.omit.push(k); cls.set(k, 'err'); }
+    else if (n.kind === 'sub' || n.kind === 'fixed') { au.sub.push({ k, said: (n.said || []).join(' ') }); cls.set(k, n.kind === 'sub' ? 'err' : 'fx'); }
+    else if (n.kind === 'skip') { (au.skip = au.skip || []).push(k); cls.set(k, 'skip'); }
     else if (n.kind === 'hes') au.hes.push(k);
   });
+  /* المقطع الذي حُدّد أو أُلحق تلقائياً يُقصر على ما قُرئ فعلاً (r.lo..r.hi)، وما قبله وبعده في آيتيه «لم يُقرأ» بلا حساب */
+  if (r.total != null && r.hi > r.lo && (r.lo > 0 || r.hi < r.total)) {
+    const jLo = Follow.tok(r.lo, ws.length), jHi = Follow.tok(r.hi - 1, ws.length), x0 = ws[jLo], x1 = ws[jHi];
+    if (x0 && x1) {
+      const a0 = Math.max(1, x0.a), a1 = x1.a;
+      ws.forEach((x, j) => { if (x.a >= a0 && x.a <= a1 && (j < jLo || j > jHi)) cls.set(K(x), 'skip'); });
+      rc.from = a0; rc.to = a1;
+    }
+  }
+  if (rc.moves?.length) au.moves = rc.moves.slice();
+  rc.marks = [];
+  rangeWords(rc.s, rc.from, rc.to).forEach((x, j) => { const c = cls.get(K(x)); if (c) rc.marks[j] = c; });
   return au;
 }
 /* محاولات التدريب: خاصة بالحافظة، تُحفظ على جهازها فقط ولا تُرسل */
@@ -1054,15 +1180,15 @@ function renderRecite() {
     const MOON = '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>';
     recBox = `<div class="recfs" role="dialog" aria-modal="true" aria-label="التسميع">
       <div class="rf-top">
-        <b class="rf-sura">${esc(sur.name)}</b>
+        <b class="rf-sura" id="rfSura">${esc(sur.name)}</b>
         ${RDY ? '<span class="pill"><span id="timer">0:00</span></span>' : `<span class="pill rec${rc.paused ? ' paused' : ''}"><i></i><span id="timer">${fmtDur(((rc.paused ? rc.pauseAt : Date.now()) - rc.t0) / 1000)}</span></span>`}
         ${rc.type === 0 ? '' : `<span class="pill er" title="ملاحظات المتابعة">⚠ <b id="errN">${nb(errCount())}</b></span>`}
-        <span class="rf-meta">ص ${AR(pg0)} · ج ${AR(jz)}</span>
+        <span class="rf-meta" id="rfMeta">ص ${AR(pg0)} · ج ${AR(jz)}</span>
         <button class="rbtn sm" data-act="dark" aria-label="الوضع الليلي" aria-pressed="${!!S.settings.dark}">${ic(MOON)}</button>
         ${RDY ? `<button class="rbtn sm" data-act="readyBack" aria-label="رجوع">${ic('<path d="M6 6l12 12M18 6 6 18"/>')}</button>` : ''}
       </div>
       <div class="rf-page">${recitePanel(false)}</div>
-      ${RDY ? '<p class="livenote" id="liveNote">اضغطي الزر الأخضر وابدئي التسميع</p>' : rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
+      ${RDY ? '<p class="livenote" id="liveNote">اضغطي الزر الأخضر وابدئي التسميع<br><small style="font-weight:500;opacity:.75">اسحبي الصفحة يميناً أو يساراً لتقليبها</small></p>' : rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
       <div class="rf-bar">
         ${RDY ? `<div class="rf-mic idle"><button class="rf-stop" data-act="rec" aria-label="ابدئي التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>ابدئي</span></div>` : `<div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسميع"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>${rc.paused ? '<em class="pz" aria-hidden="true">❚❚</em>' : '<em class="live" aria-hidden="true"></em>'}</button><span>إنهاء</span></div>`}
         ${rc.type === 0 ? '<div class="rf-tools"></div>' : `<div class="rf-tools">
@@ -1144,20 +1270,27 @@ function renderRecite() {
   if (rc.type !== 0) Follow.load();
   if (rc.state === 'rec' || rc.state === 'ready' || rc.state === 'review') { if (!LINES) loadLines(); else { fitPanel(); document.fonts?.ready.then(() => fitPanel()); } }
   document.body.classList.toggle('rfs', rc.state === 'rec' || rc.state === 'ready');
+  if (rc.state === 'rec' || rc.state === 'ready') {
+    bindRecSwipe($('.rf-page'));
+    if (LINES) { rc.shown = viewPage(); pageMeta(rc.shown); if (rc.flip) turnFx(rc.flip); }
+    rc.flip = 0;
+  }
 }
 const nb = (n) => (n ? AR(n) : '');
-const errCount = () => (rc.marks || []).filter(Boolean).length;
+const errCount = () => (rc.marks || []).filter((c) => c && c !== 'skip').length;
 function autoSummary() {
   const au = rc.auto; if (!au) return '';
-  const n = au.omit.length + au.sub.length;
+  const n = au.omit.length + au.sub.length, sk = (au.skip || []).length, mv = au.moves || [];
   return `<div class="card" style="padding:10px;border-color:var(--blue)"><b>ملاحظات المتابعة التلقائية</b>
-    <p class="small" style="margin:4px 0">${n || au.hes.length ? `كلمات ناقصة: ${AR(au.omit.length)} · كلمات مُبدلة: ${AR(au.sub.length)} · تردد: ${AR(au.hes.length)}` : 'لم تُلحَظ كلمات ناقصة ولا مُبدلة، ما شاء الله.'}</p>
+    <p class="small" style="margin:4px 0">${n || au.hes.length || sk ? `كلمات ناقصة: ${AR(au.omit.length)} · كلمات مُبدلة: ${AR(au.sub.length)} · تردد: ${AR(au.hes.length)}${sk ? ` · لم تُسمع: ${AR(sk)}` : ''}` : 'لم تُلحَظ كلمات ناقصة ولا مُبدلة، ما شاء الله.'}</p>
+    ${sk ? '<p class="small muted" style="margin:4px 0">«لم تُسمع»: كلمات انتقلتِ عنها إلى موضع آخر فلم تُسمع منكِ. لا تُعدّ أخطاء، وتظهر باهتة في الآيات.</p>' : ''}
+    ${mv.length ? `<p class="small" style="margin:4px 0">تنقّلتِ أثناء التسميع ${mv.map(moveText).join('، ثم ')}. هذه النتيجة لآخر موضع، والتسجيل الصوتي فيه كل ما قرأتِ.</p>${legsOf(mv).length ? `<p class="small muted" style="margin:4px 0">قبل الانتقال: ${legsOf(mv).join('؛ ')}.</p>` : ''}` : ''}
     <p class="small muted" style="margin:0">تسمع الحروف فقط، لا الحركات ولا أحكام التجويد، والمعلمة تراجعها بالاستماع.</p></div>`;
 }
 const RECS_MAX = 30;
 async function keepRec(b) {
   const id = 'r_' + newId();
-  const item = { id, s: rc.s, from: rc.from, to: rc.to, type: rc.type, at: Date.now(), dur: rc.dur || 0, marks: (rc.marks || []).slice(), hints: (rc.hints || []).map((h) => h.k), errs: errCount(), mime: b.type || 'audio/webm', size: b.size, dbg: (rc.dbg || []).slice(-1500) };
+  const item = { id, s: rc.s, from: rc.from, to: rc.to, type: rc.type, at: Date.now(), dur: rc.dur || 0, marks: (rc.marks || []).slice(), hints: (rc.hints || []).map((h) => h.k), errs: errCount(), ...(rc.moves?.length ? { moves: rc.moves.slice() } : {}), mime: b.type || 'audio/webm', size: b.size, dbg: (rc.dbg || []).slice(-1500) };
   rc.dbg = []; rc.lastHeard = null; rc.lastPtr = null;
   S.recs = (S.recs || []).concat([{ ...item, dbg: undefined }]);
   try { await AudioStore.put(id, b); await AudioStore.put(id + ':log', new Blob([JSON.stringify(item)], { type: 'application/json' })); } catch { /* مساحة الجهاز */ }
@@ -1188,7 +1321,7 @@ async function recToTg(item, b) {
   } catch { /* يبقى على الجهاز */ }
 }
 function setBlob(b) { keepRec(b); if (rc.cut) { rc.cut = false; toast('أوقف الجهاز الميكروفون (مكالمة أو قفل الشاشة). حُفظ ما سجّلتِه.'); } if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
-  if (rc.fromMushaf) { rc.fromMushaf = false; history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
+  if (rc.fromMushaf) { rc.fromMushaf = false; S.page = ayahPage(rc.s, Math.max(1, rc.from)); history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
 async function startRec() {
   rc.err = ''; Fx.unlock(); Fx.click(true); rc.starting = true;
   const note0 = $('#liveNote'); if (note0) { note0.textContent = 'لحظة… يجهَّز الميكروفون'; note0.className = 'livenote gold'; }
@@ -1221,17 +1354,21 @@ async function startRec() {
   /* البسملة مكتوبة ظاهرة في أول السورة ولا يُشترط قولها (قرار ليلى ١٠ ديسمبر) */
   const ws0 = rangeWords(rc.s, rc.from, rc.to), off = ws0.filter((x) => x.a === 0).length;
   try { rc.wake = await navigator.wakeLock?.request('screen'); } catch { rc.wake = null; }
-  recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.paused = false; rc.cut = false;
+  recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.paused = false; rc.cut = false; rc.moves = []; rc.jumpSeq = 0; rc.vp = null;
   if (rc.type !== 0) await Follow.start(recStream, ws0, off);
   rc.starting = false; rc.state = 'rec'; renderRecite();
 }
 function refreshPanel() {
   const old = $('#rv'); if (!old) return;
+  const vp = LINES && (rc.state === 'rec' || rc.state === 'ready') ? viewPage() : null, turned = vp != null && rc.shown != null && vp !== rc.shown;
+  if (turned) rc.fit = null;
   const t = document.createElement('div'); t.innerHTML = recitePanel(false); old.replaceWith(t.firstElementChild);
+  if (turned) turnFx(vp > rc.shown ? 1 : -1);
+  if (vp != null) { rc.shown = vp; pageMeta(vp); }
   if (!rc.fit) fitPanel();
   const n = $('#hintN'); if (n) n.textContent = nb(rc.hints.length);
   const e = $('#errN'); if (e) e.textContent = nb(errCount());
-  const last = [...document.querySelectorAll('#rv .w')].pop(); if (last) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const last = [...document.querySelectorAll('#rv .w')].pop(); if (last && !turned) last.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function tick() {
   clearInterval(recTimer);
@@ -1558,6 +1695,8 @@ function drawGrade(x, ro) {
     <p class="muted small">${TYPES[x.type].l} · ${rangeLabel(x.s, x.from, x.to)}${x.meta?.dur ? ` · المدة ${fmtDur(x.meta.dur)}` : ''}${x.meta?.practice ? ` · تدرّبت قبله ${AR(x.meta.practice)} ${x.meta.practice === 1 ? 'مرة' : 'مرات'}` : ''}</p>
     ${gradeUrl ? `<audio controls id="gaud" src="${gradeUrl}"></audio>` : '<p class="muted small">التسجيل الصوتي غير متوفر على هذا الجهاز.</p>'}
     ${x.meta?.auto && !ro && ((x.meta.auto.omit || []).length + (x.meta.auto.sub || []).length) ? `<details class="gnote" style="border-color:var(--blue)"><summary>ملاحظات المستمع الآلي (${AR((x.meta.auto.omit || []).length + (x.meta.auto.sub || []).length)})</summary><p class="small muted" style="margin:4px 0">علّم المستمع ${AR((x.meta.auto.omit || []).length)} كلمة ناقصة و${AR((x.meta.auto.sub || []).length)} كلمة مُبدلة، وهي مظلّلة أدناه ومحسوبة مبدئياً. راجعيها بالاستماع وعدّلي ما يلزم؛ فهو لا يسمع الحركات ولا أحكام التجويد.</p>${(x.meta.auto.sub || []).length ? `<p class="small" style="margin:0">${x.meta.auto.sub.map((y) => `سُمعت «${esc(y.said)}»`).join('، ')}</p>` : ''}</details>` : ''}
+    ${x.meta?.auto?.skip?.length && !ro ? `<p class="small" style="margin:6px 0">لم يسمع المستمع الآلي ${AR(x.meta.auto.skip.length)} كلمة: انتقلت القارئة عنها إلى موضع آخر من المقطع. ليست محسوبة أخطاء، فراجعيها بالاستماع.</p>` : ''}
+    ${x.meta?.auto?.moves?.length ? `<p class="small" style="margin:6px 0">تنقّلت القارئة أثناء التسميع ${x.meta.auto.moves.map(moveText).join('، ثم ')}. التقرير الآلي لآخر موضع، والتسجيل فيه كل ما قرأت.${legsOf(x.meta.auto.moves).length ? ' قبل الانتقال: ' + legsOf(x.meta.auto.moves).join('؛ ') + '.' : ''}</p>` : ''}
     ${x.meta?.source === 'telegram' ? '<p class="small muted">وصل هذا التسميع رسالةً صوتية عبر تيليجرام. إن لم يعمل الصوت هنا (بعض أجهزة الآيفون)، فاستمعي إليه في محادثة البوت.</p>' : ''}
     ${hints.length ? `<details class="gnote"><summary>طلبت ${AR(hints.length)} تلميح أثناء التسميع</summary><p class="small muted" style="margin:4px 0">اضغطي على الكلمة لسماع المقطع الذي قبلها.</p>
       <div class="row" style="flex-wrap:wrap;gap:6px">${hints.map((h) => `<button class="btn ghost sm" data-act="seek" data-t="${h.t}"><span class="word">${esc(h.w)}</span> · ${Math.floor(h.t / 60)}:${String(Math.floor(h.t % 60)).padStart(2, '0')}</button>`).join('')}</div></details>` : ''}
@@ -1847,10 +1986,8 @@ const ACT = {
   rec: () => { if (rc.starting || rc.state === 'rec') return; startRec(); },
   /* من صفحة المصحف: تسميع آيات السورة الأولى في الصفحة الظاهرة */
   recPage: () => {
-    const list = Q.pages[S.page || 1], cnt = {};
-    list.forEach((x) => { cnt[x[0]] = (cnt[x[0]] || 0) + 1; });
-    const s0 = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || b - a)[0], as = list.filter((x) => x[0] === s0).map((x) => x[1]);
-    rc.s = s0; rc.from = Math.min(...as); rc.to = Math.max(...as); rc.state = 'idle'; rc.err = '';
+    const pp = pagePassage(S.page || 1);
+    rc.s = pp.s; rc.from = pp.from; rc.to = pp.to; rc.state = 'idle'; rc.err = ''; rc.vp = null; rc.shown = null; rc.fit = null;
     rc.fromMushaf = true;
     /* لا يبدأ التسجيل تلقائياً: تظهر شاشة التسميع والزر متوقف حتى تضغطه */
     const off = rangeWords(rc.s, rc.from, rc.to).filter((x) => x.a === 0).length;
@@ -1872,13 +2009,13 @@ const ACT = {
     const ws = rangeWords(rc.s, rc.from, rc.to); if (rc.pos >= ws.length) { toast('أتممتِ المقطع كاملاً'); return; }
     const x = ws[rc.pos];
     rc.hints.push({ k: `${rc.s}:${x.a}:${x.i}`, w: x.w, t: Math.round((Date.now() - rc.t0) / 100) / 10 });
-    rc.pos++; Follow.hint(); refreshPanel();
+    rc.pos++; Follow.hint(); if (rc.vp) { rc.vp = null; Follow.view(0); } refreshPanel();
   },
   peek: () => { rc.peek = !rc.peek; if (rc.peek) rc.peeks = (rc.peeks || 0) + 1; renderRecite(); },
   ayahDone: () => {
     const ws = rangeWords(rc.s, rc.from, rc.to); if (rc.pos >= ws.length) { toast('أتممتِ المقطع كاملاً'); return; }
     const a = ws[rc.pos].a, p0 = rc.pos; while (rc.pos < ws.length && ws[rc.pos].a === a) rc.pos++;
-    Follow.hint(rc.pos - p0); refreshPanel();
+    Follow.hint(rc.pos - p0); if (rc.vp) { rc.vp = null; Follow.view(0); } refreshPanel();
   },
   seek: (el) => { const au = $('#gaud'); if (!au) return; au.currentTime = Math.max(0, +el.dataset.t - 4); au.play(); },
   recAgain: () => { if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null; rc.state = 'idle'; rc.err = ''; renderRecite(); },
@@ -2000,6 +2137,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { closeSheet(); closeDrawer(); }
+  if ((rc.state === 'rec' || rc.state === 'ready') && location.hash === '#recite') { if (e.key === 'ArrowLeft') recTurn(1); if (e.key === 'ArrowRight') recTurn(-1); return; }
   if (location.hash === '#mushaf' && $('#sheet').hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) {
     if (e.key === 'ArrowLeft') turnPage(1); if (e.key === 'ArrowRight') turnPage(-1);
   }
