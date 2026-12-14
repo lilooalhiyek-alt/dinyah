@@ -88,7 +88,16 @@ export async function run(name, passage, items, opt = {}) {
   onMsg = (m) => {
     if (m.sid != null && m.sid !== sid) return;
     if (m.type === 'state') { if (m.final) finalMsg = m; else lastState = m; }
-    if (m.type === 'locate' && !stopped) {
+    /* كالتطبيق: إذا بلغت آخر آية من المقطع أُلحقت الصفحة التالية من السورة (opt.noAhead يعطّله) */
+    if (m.type === 'state' && !m.final && !stopped && !opt.noAhead && rc.to < sura(rc.s).p.length) {
+      const lastA = ws.findIndex((y) => y.a === rc.to);
+      if (m.ptr >= Math.min(lastA, ws.length - 8)) {
+        const t2 = pageSpan(rc.s, pageOf(rc.s, rc.to + 1))[1], more = rangeWords(rc.s, rc.to + 1, t2);
+        log.push(`ahead→${t2}`); rc.to = t2; ws = ws.concat(more);
+        post({ type: 'extend', sid, tokens: more.map((y) => y.w), ayahOf: more.map((y) => y.a), raws: more.map((y) => y.i) });
+      }
+    }
+    if (m.type === 'locate' && !stopped && !(m.s === rc.s && m.a >= rc.from && m.a <= rc.to)) {
       if (m.s === rc.s && m.a > rc.to && pageOf(m.s, m.a) <= pageOf(rc.s, rc.to) + 1) {
         const to2 = pageSpan(m.s, pageOf(m.s, m.a))[1], more = rangeWords(rc.s, rc.to + 1, to2);
         log.push(`extend→${to2}`); rc.to = to2; ws = ws.concat(more);

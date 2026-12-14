@@ -406,7 +406,7 @@ function drawerHTML() {
       <button class="icon-btn" data-act="drawerClose" aria-label="إغلاق القائمة">✕</button></div>
     ${DRAWER_EXTRA[r] ? `<div class="dsec">${DRAWER_EXTRA[r]()}</div>` : ''}
     <nav class="dsec">
-      ${link('home', 'home', 'الرئيسية')}${link('mushaf', 'mushaf', 'المصحف')}${link('recite', 'recite', 'التسميع')}${link('recs', 'recite', 'تسجيلاتي')}${link('halaqa', 'halaqa', t ? 'الحلقة والتقييم' : 'حلقتي')}
+      ${link('home', 'home', 'الرئيسية')}${link('mushaf', 'mushaf', 'المصحف')}${link('recs', 'recite', 'تسجيلاتي')}${link('halaqa', 'halaqa', t ? 'الحلقة والتقييم' : 'حلقتي')}
       ${g ? link('comps', 'comps', 'المنافسات') : ''}
       ${t && g ? link('reports', 'reports', 'تقارير الحافظات') + link('invite', 'invite', 'دعوة الحافظات') : ''}
     </nav>
@@ -557,7 +557,7 @@ function renderHome() {
     <h2 style="margin:8px 0 10px;font-size:1.3rem">${rangeLabel(w.s, w.from, w.to)}</h2>
     <div class="bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
     <p class="small muted" style="margin:8px 0 14px">حفظتِ ${AR(done)} من ${AR(total)} آيات</p>
-    <div class="grid2"><button class="btn light" data-act="startWird">أكملي الحفظ</button><a class="btn light" href="#recite" style="background:transparent;color:var(--on-pri)">سمّعي الآن</a></div>
+    <div class="grid2"><button class="btn light" data-act="startWird">أكملي الحفظ</button><button class="btn light" data-act="useWird" style="background:transparent;color:var(--on-pri)">سمّعي الآن</button></div>
   </section>
   <section class="card">
     <div class="grid3 flat">
@@ -585,6 +585,7 @@ function ayahInner(s, a, mode, open) {
   return `<span class="dots">${'•'.repeat(Math.min(8, Math.max(3, Math.round(words.length / 2))))}</span>`;
 }
 function renderMushaf() {
+  if (rc.state === 'idle' && S.settings.rtype != null) rc.type = S.settings.rtype;
   const st = S.settings, pg = S.page = Math.min(604, Math.max(1, S.page || 1));
   const list = Q.pages[pg];
   const s0 = list[0][0], j = sura(s0).j[list[0][1] - 1];
@@ -624,6 +625,7 @@ function renderMushaf() {
         <div class="rt"><button class="rbtn${hid ? ' on' : ''}" data-act="eye" aria-pressed="${hid}" aria-label="${hid ? 'إظهار الآيات' : 'إخفاء الآيات'}">${ic(EYE)}</button><span>${hid ? 'إظهار' : 'إخفاء'}</span></div>
         <div class="rt"><button class="rbtn" data-act="pg" data-d="-1" aria-label="الصفحة السابقة" ${pg <= 1 ? 'disabled' : ''}>${ic('<path d="m9 5 7 7-7 7"/>')}</button><span>السابقة</span></div>
         <div class="rt"><button class="rbtn" data-act="pg" data-d="1" aria-label="الصفحة التالية" ${pg >= 604 ? 'disabled' : ''}>${ic('<path d="m15 5-7 7 7 7"/>')}</button><span>التالية</span></div>
+        <div class="rt"><button class="rbtn" data-act="evalOpts" aria-label="نوع التقييم ومعاييره">${ic('<path d="M9 4h6v3H9zM9 5.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1h-3"/><path d="m8.5 13.5 2.5 2.5 4.5-5"/>')}</button><span>التقييم</span></div>
       </div>
     </div>
   </div>`);
@@ -638,6 +640,19 @@ DRAWER_EXTRA.mushaf = () => { const st = S.settings, hm = st.hideMode || 'hide';
   <button class="ditem" data-act="taj" role="switch" aria-checked="${!!st.taj}">${ico('mushaf')}<span class="grow">ألوان التجويد</span><i class="sw ${st.taj ? 'on' : ''}"></i></button>
   <button class="ditem" data-act="lines" role="switch" aria-checked="${!!st.lines}">${ico('reports')}<span class="grow">آية في كل سطر</span><i class="sw ${st.lines ? 'on' : ''}"></i></button>
   <button class="ditem" data-act="index">${ico('list')}<span class="grow">فهرس السور والأجزاء</span></button>`; };
+/* نوع التقييم ومعاييره: من زر أسفل يسار المصحف */
+function openEvalOpts() {
+  const T = TYPES[rc.type];
+  openSheet(`<div id="evalSheet"><h3 style="margin:0 0 10px">نوع التقييم</h3>
+    <div class="types">${TYPES.map((t, i) => `<button class="type ${rc.type === i ? 'on' : ''}" data-act="rtype" data-v="${i}" aria-pressed="${rc.type === i}"><b>${t.l}</b><span>${t.sub}</span></button>`).join('')}</div>
+    <section class="card" style="margin-top:12px">
+      <div class="row between"><b>معايير التقييم</b><span class="small muted">يقيّمكِ: ${T.who}</span></div>
+      <ul class="crit">${T.cats.map((c) => `<li>${CATS[c][0]}</li>`).join('')}${T.rules ? '<li>قائمة أحكام كل آية حكماً حكماً</li>' : ''}</ul>
+      ${rc.type >= 2 ? '<button class="btn ghost sm" style="margin-top:10px" data-act="reviewTaj">راجعي أحكام التجويد للآيات قبل أن تبدئي</button>' : ''}
+    </section>
+    ${myGroup() ? `<button class="btn ghost block" data-act="useWird">ورد اليوم: ${esc(rangeLabel(wird().s, wird().from, wird().to))}</button>` : ''}
+    <button class="btn block" style="margin-top:8px" data-act="close">تم</button></div>`);
+}
 function bindSwipe(el) {
   if (!el) return; let x0 = null, y0 = null;
   el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
@@ -1098,12 +1113,26 @@ function onFollow(m) {
     else if (cur && cur[2]) { note.textContent = 'خذي وقتكِ… وإن احتجتِ مساعدة فاضغطي «تلميح».'; note.className = 'livenote gold'; }
     else { note.textContent = rc.pos ? 'أسمعكِ… أكملي' : 'أسمعكِ… ابدئي'; note.className = 'livenote'; }
   }
-  if (m.done && !rc.autoEnd) { rc.autoEnd = true; }
-  if (rc.autoEnd && note) { note.textContent = 'أتممتِ المقطع ✓ اضغطي ■ للإنهاء، أو أكملي القراءة.'; note.className = 'livenote ok'; }
+  extendAhead();
+  if (m.done && !rc.autoEnd && rc.to >= sura(rc.s).a.length) { rc.autoEnd = true; }
+  if (rc.autoEnd && note) { note.textContent = `أتممتِ سورة ${sura(rc.s).name} ✓`; note.className = 'livenote ok'; }
+}
+/* القراءة تمضي حسب القارئة: إذا بلغت آخر آية في المقطع أُلحقت الصفحة التالية من السورة قبل أن تصلها،
+   فلا تقف المتابعة عند نهاية الصفحة. ما لم تقرأه من الملحق لا يدخل في النتيجة */
+function extendAhead() {
+  if (rc.state !== 'rec' || !Follow.on || rc.type === 0) return;
+  const P = sura(rc.s).p; if (rc.to >= P.length) return; // آخر السورة
+  const ws = rangeWords(rc.s, rc.from, rc.to), lastA = ws.findIndex((x) => x.a === rc.to);
+  if (rc.pos < Math.min(lastA, ws.length - 8)) return;
+  const pg = P[rc.to]; let to2 = rc.to + 1; while (to2 < P.length && P[to2] === pg) to2++;
+  const more = rangeWords(rc.s, rc.to + 1, to2);
+  rc.to = to2; rc.autoEnd = false;
+  Follow.extend(more); refreshPanel();
 }
 /* المتابعة سمعت القارئة تقرأ من موضع خارج المقطع الحالي (m: السورة والآية والكلمة) */
 function onLocate(m) {
   if (rc.state !== 'rec' || !Follow.on || rc.type === 0) return;
+  if (m.s === rc.s && m.a >= rc.from && m.a <= rc.to) return; // صار داخل المقطع بعد الإلحاق: المحرك يتكفل به
   const P = sura(m.s).p, pg = P[m.a - 1];
   if (m.s === rc.s && m.a > rc.to && pg <= ayahPage(rc.s, rc.to) + 1) {
     /* أكملت بعد نهاية المقطع: نُلحق ما بعده حتى آخر صفحة الموضع الجديد، والنتيجة تبقى واحدة متصلة */
@@ -1160,6 +1189,8 @@ const pracCount = () => (S.practice || []).filter((x) => x.k === pracKey() && !x
 const fmtDur = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function renderRecite() {
   if (rc.s == null) { const w = wird(); rc.s = w.s; rc.from = w.from; rc.to = w.to; }
+  /* لا توجد صفحة لتحديد الآيات: التسميع يبدأ من صفحة المصحف، وهي الصفحة الرئيسية */
+  if (rc.state === 'idle') { document.body.classList.remove('rfs'); history.replaceState(null, '', '#mushaf'); renderMushaf(); return; }
   const T = TYPES[rc.type], sur = sura(rc.s);
   let recBox = '';
   if (rc.state === 'idle') {
@@ -1321,11 +1352,16 @@ async function recToTg(item, b) {
   } catch { /* يبقى على الجهاز */ }
 }
 function setBlob(b) { keepRec(b); if (rc.cut) { rc.cut = false; toast('أوقف الجهاز الميكروفون (مكالمة أو قفل الشاشة). حُفظ ما سجّلتِه.'); } if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
-  if (rc.fromMushaf) { rc.fromMushaf = false; S.page = ayahPage(rc.s, Math.max(1, rc.from)); history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
+  if (rc.fromMushaf) { rc.fromMushaf = false; S.page = rc.shown || ayahPage(rc.s, Math.max(1, rc.from)); /* تبقى على آخر صفحة وصلت لها */ history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
 async function startRec() {
   rc.err = ''; Fx.unlock(); Fx.click(true); rc.starting = true;
   const note0 = $('#liveNote'); if (note0) { note0.textContent = 'لحظة… يجهَّز الميكروفون'; note0.className = 'livenote gold'; }
-  const fail = (msg) => { rc.starting = false; rc.err = msg; if (rc.state === 'ready') rc.state = 'idle'; renderRecite(); };
+  const fail = (msg) => {
+    rc.starting = false; rc.err = ''; rc.state = 'idle'; history.replaceState(null, '', '#mushaf'); renderMushaf();
+    openSheet(`<h3>${esc(msg)}</h3><p class="small muted" style="margin-top:6px">حلول بديلة:</p>
+      <ol class="small" style="margin:0;padding-inline-start:20px"><li>تأكدي من السماح للموقع باستخدام الميكروفون (في الآيفون: الإعدادات ← Safari ← الميكروفون ← سماح)، ثم حاولي مرة أخرى.</li><li>أو أرسلي تسميعك كرسالة صوتية لبوت الحلقة في تيليجرام${CONFIG.telegramBot ? '' : ' (يتفعّل قريباً)'}.</li></ol>
+      <button class="btn block" style="margin-top:12px" data-act="close">حسناً</button>`);
+  };
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { fail('هذا المتصفح لا يدعم التسجيل.'); return; }
   try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { fail('تعذّر تشغيل الميكروفون. تأكدي من السماح للموقع باستخدامه.'); return; }
   /* بعض الأجهزة يكون ميكروفونها الافتراضي جهازاً وهمياً (مغيّر صوت ونحوه) لا يلتقط شيئاً: نختار الميكروفون الحقيقي */
@@ -1346,7 +1382,7 @@ async function startRec() {
     recStream?.getTracks().forEach((t) => t.stop()); recStream = null; clearInterval(recTimer);
     if (recorder._cancel) { recorder = null; Follow.stop(); return; }
     recorder = null;
-    if (!chunks.length) { rc.state = 'idle'; rc.err = 'التسجيل فارغ، حاولي مرة أخرى.'; renderRecite(); return; }
+    if (!chunks.length) { rc.state = 'idle'; history.replaceState(null, '', '#mushaf'); renderMushaf(); toast('التسجيل فارغ، حاولي مرة أخرى.'); return; }
     rc.dur = Math.round((Date.now() - rc.t0) / 1000);
     const blob = new Blob(chunks, { type: chunks[0].type || mime || 'audio/webm' });
     Follow.stop().then((m) => { rc.auto = autoFromReport(m); setBlob(blob); });
@@ -1980,8 +2016,10 @@ const ACT = {
   ayahNav: (el) => openAyah(card.s, card.a + +el.dataset.d),
   memo: (el) => { const k = el.dataset.k; if (S.mem[k]) delete S.mem[k]; else { S.mem[k] = Date.now(); touchDay(); } save(); Remote.pushUD(); openAyah(card.s, card.a); },
   saveRefl: (el) => { S.refl[el.dataset.k] = $('#refl').value; save(); Remote.pushUD(); toast('حُفظ تأمّلكِ'); },
-  rtype: (el) => { rc.type = +el.dataset.v; renderRecite(); },
-  useWird: () => { const w = wird(); rc.s = w.s; rc.from = w.from; rc.to = w.to; renderRecite(); },
+  evalOpts: () => openEvalOpts(),
+  rtype: (el) => { rc.type = +el.dataset.v; S.settings.rtype = rc.type; save(); if (curRoute() === 'mushaf') renderMushaf(); if (!$('#sheet').hidden && $('#evalSheet')) openEvalOpts(); },
+  /* ورد اليوم: تفتح صفحته في المصحف، ثم تسمّع منها */
+  useWird: () => { const w = wird(); S.page = ayahPage(w.s, w.from); peek = new Set(); closeDrawer(); closeSheet(); go('mushaf'); if (curRoute() === 'mushaf') renderMushaf(); },
   reviewTaj: () => reviewTaj(),
   rec: () => { if (rc.starting || rc.state === 'rec') return; startRec(); },
   /* من صفحة المصحف: تسميع آيات السورة الأولى في الصفحة الظاهرة */
@@ -1989,11 +2027,10 @@ const ACT = {
     const pp = pagePassage(S.page || 1);
     rc.s = pp.s; rc.from = pp.from; rc.to = pp.to; rc.state = 'idle'; rc.err = ''; rc.vp = null; rc.shown = null; rc.fit = null;
     rc.fromMushaf = true;
-    /* لا يبدأ التسجيل تلقائياً: تظهر شاشة التسميع والزر متوقف حتى تضغطه */
-    const off = rangeWords(rc.s, rc.from, rc.to).filter((x) => x.a === 0).length;
-    rc.state = 'ready'; rc.pos = off; rc.peek = false; rc.hints = []; rc.marks = []; rc.autoEnd = false; rc.paused = false;
+    /* الزر في صفحة المصحف يبدأ التسجيل مباشرة، والمتابعة تذهب حيث تقرأ، ولا يتوقف إلا بالضغط عليه */
+    if (rc.starting || recorder?.state === 'recording') return;
     history.replaceState(null, '', '#recite');
-    renderRecite();
+    startRec();
   },
   readyBack: () => { rc.state = 'idle'; if (rc.fromMushaf) { rc.fromMushaf = false; history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); },
   recStop: () => { if (Date.now() - rc.t0 < 1200) return; /* نقرة مزدوجة غير مقصودة لحظة البدء لا تُنهي التسجيل */ Fx.click(false); stopRec(false); },
@@ -2018,7 +2055,7 @@ const ACT = {
     Follow.hint(rc.pos - p0); if (rc.vp) { rc.vp = null; Follow.view(0); } refreshPanel();
   },
   seek: (el) => { const au = $('#gaud'); if (!au) return; au.currentTime = Math.max(0, +el.dataset.t - 4); au.play(); },
-  recAgain: () => { if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null; rc.state = 'idle'; rc.err = ''; renderRecite(); },
+  recAgain: () => { if (rc.url) URL.revokeObjectURL(rc.url); rc.url = null; rc.blob = null; rc.state = 'idle'; rc.err = ''; go('mushaf'); },
   send: () => sendRec(),
   confirmSend: () => {
     const n = pracCount();
