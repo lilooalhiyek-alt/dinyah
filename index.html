@@ -20,6 +20,12 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<!-- شاشتا البداية: مثاني ثم المصحف، أقل من ثانية لكل واحدة -->
+<div id="splash" aria-hidden="true">
+  <section class="sp sp1"><img src="icons/icon.svg" alt="" width="104" height="104"><b>مَثَانِي</b><span>احفظي… وسمّعي… وثبّتي</span></section>
+  <section class="sp sp2"><div class="sp-frame"><i></i><div class="sp-basm">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div><b>المصحف الشريف</b><span>برواية حفص عن عاصم · مصحف المدينة</span><i></i></div></section>
+</div>
+<script>try{if(sessionStorage.getItem('dn_sp'))document.getElementById('splash').remove();else{sessionStorage.setItem('dn_sp','1');setTimeout(function(){var e=document.getElementById('splash');e&&e.classList.add('two')},850);setTimeout(function(){var e=document.getElementById('splash');e&&e.classList.add('out')},1650);setTimeout(function(){var e=document.getElementById('splash');e&&e.remove()},2050)}}catch(_){var e=document.getElementById('splash');e&&e.remove()}</script>
 <div id="app">
   <header class="top" id="top">
     <button class="icon-btn menu-btn" id="btnMenu" aria-label="القائمة" aria-controls="drawer" aria-expanded="false">
