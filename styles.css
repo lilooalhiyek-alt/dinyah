@@ -417,3 +417,37 @@ html.dark .rf-mic.idle{color:#7fd6bf}
 .pg-ghost{z-index:2;pointer-events:none}
 .pg-gutter{z-index:3;pointer-events:none;background:var(--bg);
   background-image:linear-gradient(to right,transparent 2px,var(--muted) 2px 3px,transparent 3px 5px,var(--muted) 5px 6px,transparent 6px 8px,var(--muted) 8px 9px,transparent 9px 11px,var(--muted) 11px 12px,transparent 12px);opacity:.55}
+/* قراءة بلا أزرار: النقر على الصفحة يخفي الشريطين */
+.mfs .rf-top,.mfs .rf-bar{transition:transform .28s ease,opacity .28s ease}
+.mfs.calm .rf-top{transform:translateY(-110%);opacity:0;pointer-events:none;position:absolute;inset-inline:0;top:0;z-index:5}
+.mfs.calm .rf-bar{transform:translateY(110%);opacity:0;pointer-events:none;position:absolute;inset-inline:0;bottom:0;z-index:5}
+.mf-page{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* الآية المحددة بالضغط المطوّل */
+.ayah.sel{background:color-mix(in srgb,var(--gold,#D9B45A) 38%,transparent);border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#amenu{position:fixed;z-index:80;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:10px 8px 6px;box-shadow:0 18px 50px rgba(0,0,0,.35);width:min(340px,calc(100vw - 20px));animation:amIn .16s ease-out}
+#amenu .am-h{font-size:.82rem;color:var(--muted);text-align:center;margin-bottom:4px}
+#amenu .am-g{display:grid;grid-template-columns:repeat(3,1fr)}
+#amenu button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border:0;background:none;color:inherit;font:inherit;font-size:.92rem;border-radius:14px;cursor:pointer}
+#amenu button:active{background:var(--line)}
+#amenu svg{width:28px;height:28px;fill:none;stroke:var(--pri);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#amenu .am-arrow{position:absolute;width:16px;height:16px;background:var(--card);border:1px solid var(--line);transform:translateX(-50%) rotate(45deg)}
+#amenu.up .am-arrow{bottom:-9px;border-top:0;border-left:0}
+#amenu.down .am-arrow{top:-9px;border-bottom:0;border-right:0}
+@keyframes amIn{from{opacity:0;transform:scale(.94)}}
+/* شاشتا البداية */
+#splash{position:fixed;inset:0;z-index:200;pointer-events:none}
+#splash .sp{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;transition:opacity .35s ease}
+#splash .sp1{background:#0F5C50;color:#F6F2EA}
+#splash .sp1 img{border-radius:26px;box-shadow:0 10px 40px rgba(0,0,0,.3);animation:spPop .6s cubic-bezier(.2,.8,.2,1.2)}
+#splash .sp1 b{font:700 2.6rem Amiri,serif;letter-spacing:.02em}
+#splash .sp1 span{font:500 1rem "IBM Plex Sans Arabic",system-ui;opacity:.85}
+#splash .sp2{background:#0C1714;color:#ECE5D3;opacity:0}
+#splash .sp-frame{border:2px solid #D9B45A;outline:1px solid rgba(217,180,90,.45);outline-offset:6px;border-radius:18px;padding:28px 26px;display:flex;flex-direction:column;align-items:center;gap:10px;width:min(320px,82vw)}
+#splash .sp-frame i{display:block;width:60%;height:10px;background:radial-gradient(circle,#D9B45A 2px,transparent 2.5px) center/14px 10px repeat-x}
+#splash .sp-basm{font:1.7rem "Amiri Quran",Amiri,serif;color:#F6F2EA;text-align:center;line-height:2}
+#splash .sp2 b{font:700 1.5rem Amiri,serif;color:#D9B45A}
+#splash .sp2 span{font:400 .85rem "IBM Plex Sans Arabic",system-ui;opacity:.75;text-align:center}
+#splash.two .sp2{opacity:1}
+#splash.out{opacity:0;transition:opacity .38s ease}
+@keyframes spPop{from{transform:scale(.7);opacity:0}}
+@media (prefers-reduced-motion:reduce){#splash .sp1 img{animation:none}}

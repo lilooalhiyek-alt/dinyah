@@ -611,14 +611,14 @@ function renderMushaf() {
   const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const hid = st.mode !== 'show';
   const EYE = hid ? '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>' : '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>';
-  view(`<div class="mfs">
+  view(`<div class="mfs${calm ? ' calm' : ''}">
     <div class="rf-top">
       <button class="rbtn sm" data-act="drawerOpen" aria-label="القائمة">${ic('<path d="M4 7h16M4 12h16M4 17h16"/>')}</button>
       <button class="mf-title" data-act="index"><b>${esc(names)}</b><span>صفحة ${AR(pg)} · جزء ${AR(j)} ▾</span></button>
       <button class="rbtn sm" data-act="search" aria-label="بحث">${ic('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>')}</button>
       <button class="rbtn sm" data-act="dark" aria-label="الوضع الليلي" aria-pressed="${!!st.dark}">${ic('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>')}</button>
     </div>
-    <article class="page mf-page" id="page">${html}
+    <article class="page mf-page" id="page" data-act="calm">${html}
       ${st.taj ? `<div class="legend">${LEGEND.map(([c, l]) => `<span class="tj-${c}">${l}</span>`).join('')}</div>` : ''}
     </article>
     <div class="rf-bar">
@@ -636,6 +636,7 @@ function renderMushaf() {
   save();
   if (rc.type !== 0) Follow.load();
   if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
+  closeAyahMenu(); bindLongPress($('#page'));
   bindBook($('#page'), (d) => { const n = S.page + d; return n >= 1 && n <= 604 ? mushafPageHTML(n) : null; }, (d) => turnPage(d, true));
 }
 DRAWER_EXTRA.mushaf = () => { const st = S.settings, hm = st.hideMode || 'hide'; return `<div class="dlabel">خيارات المصحف</div>
@@ -656,6 +657,56 @@ function openEvalOpts() {
     </section>
     ${myGroup() ? `<button class="btn ghost block" data-act="useWird">ورد اليوم: ${esc(rangeLabel(wird().s, wird().from, wird().to))}</button>` : ''}
     <button class="btn block" style="margin-top:8px" data-act="close">تم</button></div>`);
+}
+/* ---------- قراءة بلا أزرار، وقائمة الآية بالضغط المطوّل ---------- */
+let calm = false, amenuK = null, lpFired = 0;
+function toggleCalm(v) { calm = v ?? !calm; $('.mfs')?.classList.toggle('calm', calm); }
+function closeAyahMenu() { $('#amenu')?.remove(); document.querySelectorAll('.ayah.sel').forEach((x) => x.classList.remove('sel')); amenuK = null; }
+function openAyahMenu(sp) {
+  closeAyahMenu();
+  const k = sp.dataset.k, [s, a] = k.split(':').map(Number); if (!a) return;
+  amenuK = k; sp.classList.add('sel'); navigator.vibrate?.(12);
+  const has = !!S.mem[k], I = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const items = [
+    ['tafsir', 'التفسير', '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/>'],
+    ['tadabbur', 'التدبر', '<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 20h5"/>'],
+    ['tajweed', 'التجويد', '<circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="7" r="2.5"/><circle cx="12" cy="16" r="2.5"/><path d="M9 8.5l2 5M15 8.5l-2 5"/>'],
+    ['memo', has ? 'محفوظة ✓' : 'حفظتها', '<path d="M6 3h12v18l-6-4-6 4z"/>'],
+    ['copy', 'نسخ', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'],
+    ['share', 'مشاركة', '<path d="M12 3v12M7 8l5-5 5 5M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>'],
+  ];
+  const m = document.createElement('div'); m.id = 'amenu'; m.setAttribute('role', 'menu');
+  m.innerHTML = `<div class="am-h">${esc(sura(s).name)} · آية ${AR(a)}</div><div class="am-g">${items.map(([v, l, d]) => `<button role="menuitem" data-act="amenu" data-v="${v}">${I(d)}<span>${l}</span></button>`).join('')}</div><i class="am-arrow"></i>`;
+  document.body.appendChild(m);
+  /* فوق الآية إن اتسع المكان، وإلا تحتها */
+  const R = sp.getClientRects(), first = R[0] || sp.getBoundingClientRect(), last = R[R.length - 1] || first, H = m.offsetHeight, vw = innerWidth;
+  const above = first.top - H - 14 > 10, top = above ? first.top - H - 12 : Math.min(innerHeight - H - 10, last.bottom + 12);
+  m.style.top = top + 'px'; m.classList.add(above ? 'up' : 'down');
+  const cx = above ? (first.left + first.right) / 2 : (last.left + last.right) / 2, W = m.offsetWidth;
+  const left = Math.max(10, Math.min(vw - W - 10, cx - W / 2)); m.style.left = left + 'px';
+  m.querySelector('.am-arrow').style.left = Math.max(18, Math.min(W - 18, cx - left)) + 'px';
+}
+async function ayahMenuAct(v) {
+  const k = amenuK; if (!k) return; const [s, a] = k.split(':').map(Number), t = ayahText(s, a);
+  const ref = `﴿${t}﴾ [${sura(s).name}: ${a}]`;
+  closeAyahMenu();
+  if (v === 'tafsir' || v === 'tadabbur' || v === 'tajweed') return openAyah(s, a, v);
+  if (v === 'memo') { if (S.mem[k]) { delete S.mem[k]; toast('أُلغي تعليمها محفوظة'); } else { S.mem[k] = Date.now(); touchDay(); toast('✓ عُلّمت محفوظة'); } save(); Remote.pushUD(); return; }
+  if (v === 'copy') { try { await navigator.clipboard.writeText(ref); toast('نُسخت الآية'); } catch { toast('تعذّر النسخ'); } return; }
+  if (v === 'share') { try { if (navigator.share) await navigator.share({ text: ref }); else { await navigator.clipboard.writeText(ref); toast('نُسخت الآية للمشاركة'); } } catch {} }
+}
+function bindLongPress(el) {
+  if (!el) return; let tm = null, x0 = 0, y0 = 0;
+  const cancel = () => { clearTimeout(tm); tm = null; };
+  el.addEventListener('touchstart', (e) => {
+    const sp = e.target.closest('.ayah'); if (!sp || e.touches.length > 1) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; cancel();
+    tm = setTimeout(() => { tm = null; lpFired = Date.now(); openAyahMenu(sp); }, 480);
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => { if (tm && Math.hypot(e.touches[0].clientX - x0, e.touches[0].clientY - y0) > 10) cancel(); }, { passive: true });
+  el.addEventListener('touchend', cancel); el.addEventListener('touchcancel', cancel);
+  el.addEventListener('contextmenu', (e) => { const sp = e.target.closest('.ayah'); if (!sp) return; e.preventDefault(); lpFired = Date.now(); openAyahMenu(sp); });
+  el.addEventListener('scroll', closeAyahMenu, { passive: true });
 }
 /* ---------- تقليب كالكتاب: الصفحة تتبع الإصبع، والصفحة المجاورة تظهر بجانبها يفصل بينهما فاصل ----------
    d = +1 الصفحة التالية (تأتي من اليسار كالمصحف)، d = -1 السابقة */
@@ -2070,13 +2121,16 @@ const ACT = {
   lines: () => { S.settings.lines = !S.settings.lines; save(); renderMushaf(); },
   ayah: (el) => {
     const k = el.dataset.k, [s, a] = k.split(':').map(Number);
-    if (S.settings.mode === 'show') { if (a) openAyah(s, a); return; }
+    /* في وضع الإظهار، أو على آية ظاهرة: النقرة تُخفي الأزرار لقراءة الصفحة كاملة */
+    if (S.settings.mode === 'show') { toggleCalm(); return; }
     peek.has(k) ? peek.delete(k) : peek.add(k);
     if (!S.act[ymd()]) touchDay();
     const sp = $(`.ayah[data-k="${k}"]`), open = peek.has(k);
     sp.classList.toggle('hid', !open); sp.classList.toggle('peek', open);
     sp.innerHTML = a === 0 ? ayahInner(s, 0, S.settings.mode, open) : `${ayahInner(s, a, S.settings.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button>`;
   },
+  calm: () => toggleCalm(),
+  amenu: (el) => ayahMenuAct(el.dataset.v),
   card: (el) => { const [s, a] = el.dataset.k.split(':').map(Number); openAyah(s, a); },
   index: () => { closeDrawer(); openIndex(); },
   idxTab: (el) => { idxTab = el.dataset.v; openIndex.draw(); },
@@ -2234,6 +2288,9 @@ const ACT = {
 };
 const BUSY = new Set();
 document.addEventListener('click', (e) => {
+  /* بعد الضغط المطوّل لا تُحسب النقرة، والنقر خارج قائمة الآية يغلقها */
+  if (Date.now() - lpFired < 700 && !e.target.closest('#amenu')) { e.preventDefault(); return; }
+  if ($('#amenu') && !e.target.closest('#amenu')) { e.preventDefault(); closeAyahMenu(); return; }
   const el = e.target.closest('[data-act]');
   if (el) {
     if (el.disabled) return; e.preventDefault();
