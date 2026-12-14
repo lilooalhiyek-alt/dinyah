@@ -3,7 +3,7 @@
   "short_name": "مثاني",
   "lang": "ar",
   "dir": "rtl",
-  "start_url": "./#home",
+  "start_url": "./#mushaf",
   "scope": "./",
   "display": "standalone",
   "background_color": "#F6F2EA",
