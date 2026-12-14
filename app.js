@@ -1098,12 +1098,26 @@ function onFollow(m) {
     else if (cur && cur[2]) { note.textContent = 'خذي وقتكِ… وإن احتجتِ مساعدة فاضغطي «تلميح».'; note.className = 'livenote gold'; }
     else { note.textContent = rc.pos ? 'أسمعكِ… أكملي' : 'أسمعكِ… ابدئي'; note.className = 'livenote'; }
   }
-  if (m.done && !rc.autoEnd) { rc.autoEnd = true; }
-  if (rc.autoEnd && note) { note.textContent = 'أتممتِ المقطع ✓ اضغطي ■ للإنهاء، أو أكملي القراءة.'; note.className = 'livenote ok'; }
+  extendAhead();
+  if (m.done && !rc.autoEnd && rc.to >= sura(rc.s).a.length) { rc.autoEnd = true; }
+  if (rc.autoEnd && note) { note.textContent = `أتممتِ سورة ${sura(rc.s).name} ✓`; note.className = 'livenote ok'; }
+}
+/* القراءة تمضي حسب القارئة: إذا بلغت آخر آية في المقطع أُلحقت الصفحة التالية من السورة قبل أن تصلها،
+   فلا تقف المتابعة عند نهاية الصفحة. ما لم تقرأه من الملحق لا يدخل في النتيجة */
+function extendAhead() {
+  if (rc.state !== 'rec' || !Follow.on || rc.type === 0) return;
+  const P = sura(rc.s).p; if (rc.to >= P.length) return; // آخر السورة
+  const ws = rangeWords(rc.s, rc.from, rc.to), lastA = ws.findIndex((x) => x.a === rc.to);
+  if (rc.pos < Math.min(lastA, ws.length - 8)) return;
+  const pg = P[rc.to]; let to2 = rc.to + 1; while (to2 < P.length && P[to2] === pg) to2++;
+  const more = rangeWords(rc.s, rc.to + 1, to2);
+  rc.to = to2; rc.autoEnd = false;
+  Follow.extend(more); refreshPanel();
 }
 /* المتابعة سمعت القارئة تقرأ من موضع خارج المقطع الحالي (m: السورة والآية والكلمة) */
 function onLocate(m) {
   if (rc.state !== 'rec' || !Follow.on || rc.type === 0) return;
+  if (m.s === rc.s && m.a >= rc.from && m.a <= rc.to) return; // صار داخل المقطع بعد الإلحاق: المحرك يتكفل به
   const P = sura(m.s).p, pg = P[m.a - 1];
   if (m.s === rc.s && m.a > rc.to && pg <= ayahPage(rc.s, rc.to) + 1) {
     /* أكملت بعد نهاية المقطع: نُلحق ما بعده حتى آخر صفحة الموضع الجديد، والنتيجة تبقى واحدة متصلة */

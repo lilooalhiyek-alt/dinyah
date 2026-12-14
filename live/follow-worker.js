@@ -89,7 +89,7 @@ function maybeLocate() {
       const cont = QI.loc[gEnd][0] === sess._meta.s && gLast >= 0 && gEnd > gLast && gEnd - gLast <= 200;
       if (!cont && !(f.score >= 5 || matched.join('').length >= 18)) continue;
       /* مقطع اختارته القارئة من نموذج التسميع (lock) وأتمّته: نتيجته تبقى له، فلا ننتقل عنه إلى موضع آخر */
-      if (!cont && tr.done && sess._meta.lock) return;
+      if (!cont && sess._meta.lock && tr.ptr >= sess.cHi) return; // (cHi: نهاية المقطع المختار، قبل أي إلحاق)
       let kS = j0; if (cont) while (kS < kEnd && !(ok[kS] && pos[kS] > gLast)) kS++;
       const x = from(kS), [s2, a, i2] = QI.loc[x.g];
       const fr = cont ? null : sess.finalReport();
