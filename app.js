@@ -406,7 +406,7 @@ function drawerHTML() {
       <button class="icon-btn" data-act="drawerClose" aria-label="إغلاق القائمة">✕</button></div>
     ${DRAWER_EXTRA[r] ? `<div class="dsec">${DRAWER_EXTRA[r]()}</div>` : ''}
     <nav class="dsec">
-      ${link('home', 'home', 'الرئيسية')}${link('mushaf', 'mushaf', 'المصحف')}${link('recs', 'recite', 'تسجيلاتي')}${link('halaqa', 'halaqa', t ? 'الحلقة والتقييم' : 'حلقتي')}
+      ${link('mushaf', 'mushaf', 'المصحف')}${link('home', 'home', 'معلوماتي')}${link('recs', 'recite', 'تسجيلاتي')}${link('halaqa', 'halaqa', t ? 'الحلقة والتقييم' : 'حلقتي')}
       ${g ? link('comps', 'comps', 'المنافسات') : ''}
       ${t && g ? link('reports', 'reports', 'تقارير الحافظات') + link('invite', 'invite', 'دعوة الحافظات') : ''}
     </nav>
@@ -2201,6 +2201,8 @@ applyLook();
     if (LS.get('auth', null)) { try { await Remote.pull(); } catch { /* نكمل بالنسخة المحفوظة */ } }
     else S.profile = null;
   }
+  /* أول ما يفتح التطبيق: المصحف دائماً (الأيقونات المثبّتة قديماً تفتح على #home) */
+  if (!location.hash || location.hash === '#home') history.replaceState(null, '', '#mushaf');
   route();
 })();
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* غير متاح هنا */ } }
