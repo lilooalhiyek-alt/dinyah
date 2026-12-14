@@ -526,7 +526,7 @@ export class FollowSession {
   _apply(t, cut, end) {
     const cs = cut / SR, es = (end || cut) / SR;
     this.base0 = t; this.anchor = cut; this.skip = cut; this.merged = [];
-    if (this._lh) { for (const h of this._lh) this.log.push({ w: h.w, t0: h.t0, t1: h.t1 }); if (this.log.length > 60) this.log.splice(0, this.log.length - 60); this._lh = null; }
+    if (this._lh) { for (const h of this._lh) this.log.push({ w: h.w, t0: h.t0, t1: h.t1 }); if (this.log.length > 80) this.log.splice(0, this.log.length - 80); this._lh = null; }
     this.hints = this.hints.filter((x) => x.t > es);
     this.hyps = this.hyps.filter((h) => h.t0 >= cs - 0.05); this.seen = this.hyps; this.lastCtx = null;
   }
@@ -626,11 +626,8 @@ export class FollowSession {
     const a = Math.max(0, Math.floor(tSec * SR) - this.base);
     return this.buf.slice(Math.min(a, this.len), this.len);
   }
-  // ما سُمع بعد آخر كلمة قُبلت ولم يُقبل: المثبَّت منه ثم الثابت من القراءة الحية
-  stray() {
-    const okT = this.tr.okT, keep = (h) => okT == null || h.t0 >= okT - 0.05;
-    return this.log.filter(keep).concat(this.hyps.filter((h) => h.stable && keep(h)));
-  }
+  // كل ما سُمع منذ بداية الجلسة أو آخر انتقال: المثبَّت ثم الثابت من القراءة الحية
+  heard() { return this.log.concat(this.hyps.filter((h) => h.stable && h.t0 >= this.anchor / SR - 0.05)); }
   // مدى التقرير [lo, hi): المضمون + ما قُرئ فعلاً
   span(t = this.tr) {
     let first = -1, last = -1;
