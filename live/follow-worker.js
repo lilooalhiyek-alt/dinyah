@@ -53,20 +53,35 @@ function maybeLocate() {
       const onView = viewP ? f.best.filter((x) => QI.page(first(x)) === viewP) : [];
       if (inside.length === 1) g = inside[0]; else if (onView.length === 1) g = onView[0]; else return;
     }
-    /* ما سُمع قبل هذه الكلمات ويوافق ما قبل الموضع نفسه في المصحف يدخل معها (تبدأ النتيجة من أول ما قُرئ هناك) */
-    let st0 = all.length - L;
-    while (st0 > 0 && g > 0 && QI.scoreAt([all[st0 - 1].w], g - 1) === 1) { st0--; g--; }
+    /* ما سُمع قبل هذه الكلمات ويوافق ما قبل الموضع نفسه في المصحف يدخل معها (تبدأ النتيجة من أول ما قُرئ هناك).
+       نتسامح مع كلمة أو كلمتين لم يلتقطهما السمع الآلي بينها (تُستعاد بإعادة السماع إن بقي صوتها) */
+    const pos = ws.map((x, k) => g + k), ok = ws.map((x, k) => QI.w[g + k] != null && strictMatch(x, QI.w[g + k]));
+    let st0 = all.length - L, gS = g;
+    while (st0 > 0 && gS > 0) {
+      const hw = all[st0 - 1].w; let d = 0;
+      while (d <= 2 && !(gS - 1 - d >= 0 && strictMatch(hw, QI.w[gS - 1 - d]))) d++;
+      if (d > 2) break;
+      st0--; gS = gS - 1 - d; pos.unshift(gS); ok.unshift(true);
+    }
     const P = all.slice(st0), W = P.map((h) => h.w), LL = P.length;
-    const fl = QI.flags(W, g), j0 = fl.indexOf(true), matched = W.filter((x, k) => fl[k]);
+    const j0 = ok.indexOf(true), kEnd = ok.lastIndexOf(true), matched = W.filter((x, k) => ok[k]);
     if (matched.every((x) => PRE.has(x))) return; // استعاذة أو بسملة فقط
-    const kEnd = fl.lastIndexOf(true), gEnd = g + kEnd;
-    /* من أين نبدأ: kS أول كلمة نعتمدها، ثم الكلمات التي خرج صوتها من المخزن تُقبل بما وافق، ونكمل السماع من أول كلمة ما زال صوتها موجوداً */
-    const from = (kS) => { let k = kS; while (k < LL && P[k].t0 * 16000 < sess.base + 0.35 * 16000) k++; return { g: g + kS, heard: fl.slice(kS, k), t0: k < LL ? P[k].t0 : sess.now }; };
+    const gg = pos[j0], gEnd = pos[kEnd];
+    /* من أين نبدأ: kS أول كلمة نعتمدها. ما خرج صوته من المخزن يُقبل بما وافق (بترتيب المصحف، وما لم يُلتقط «لم يُسمع»)،
+       ونكمل السماع من أول كلمة ما زال صوتها موجوداً */
+    const from = (kS) => {
+      let k = kS; while (k < LL && P[k].t0 * 16000 < sess.base + 0.35 * 16000) k++;
+      const gTo = k < LL ? pos[k] : pos[LL - 1] + 1, seen = new Set();
+      for (let q = kS; q < k; q++) if (ok[q]) seen.add(pos[q]);
+      const heard = []; for (let q = pos[kS]; q < gTo; q++) heard.push(seen.has(q));
+      return { g: pos[kS], heard, t0: k < LL ? P[k].t0 : sess.now };
+    };
+    const fl = ok;
     if (gToSess.has(gEnd)) {
       /* آخر ما سُمع داخل المقطع */
       const jE = gToSess.get(gEnd);
       if (jE >= cur - 12 && jE <= cur + 1) return;               // المتتبع على الموضع، أو إعادة لما قُرئ للتو
-      let kS = j0; while (kS < kEnd && !gToSess.has(g + kS)) kS++;
+      let kS = j0; while (kS < kEnd && !(ok[kS] && gToSess.has(pos[kS]))) kS++;
       const x = from(kS), j = gToSess.get(x.g);
       sess.jumpTo(j, x.t0, x.heard); sess._fin = false; hold = now + 2500; snapshot(false);
     } else {
@@ -75,7 +90,8 @@ function maybeLocate() {
       if (!cont && !(f.score >= 5 || matched.join('').length >= 18)) continue;
       /* مقطع اختارته القارئة من نموذج التسميع (lock) وأتمّته: نتيجته تبقى له، فلا ننتقل عنه إلى موضع آخر */
       if (!cont && tr.done && sess._meta.lock) return;
-      const x = from(cont ? Math.max(j0, gLast + 1 - g) : j0), [s2, a, i2] = QI.loc[x.g];
+      let kS = j0; if (cont) while (kS < kEnd && !(ok[kS] && pos[kS] > gLast)) kS++;
+      const x = from(kS), [s2, a, i2] = QI.loc[x.g];
       const fr = cont ? null : sess.finalReport();
       locating = { g: x.g, t0: x.t0, heard: x.heard, at: now, cont };
       /* sum: خلاصة ما قُرئ في المقطع الحالي قبل تركه، لتبقى في التقرير */
