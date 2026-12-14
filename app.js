@@ -625,6 +625,7 @@ function renderMushaf() {
         <div class="rt"><button class="rbtn${hid ? ' on' : ''}" data-act="eye" aria-pressed="${hid}" aria-label="${hid ? 'إظهار الآيات' : 'إخفاء الآيات'}">${ic(EYE)}</button><span>${hid ? 'إظهار' : 'إخفاء'}</span></div>
         <div class="rt"><button class="rbtn" data-act="pg" data-d="-1" aria-label="الصفحة السابقة" ${pg <= 1 ? 'disabled' : ''}>${ic('<path d="m9 5 7 7-7 7"/>')}</button><span>السابقة</span></div>
         <div class="rt"><button class="rbtn" data-act="pg" data-d="1" aria-label="الصفحة التالية" ${pg >= 604 ? 'disabled' : ''}>${ic('<path d="m15 5-7 7 7 7"/>')}</button><span>التالية</span></div>
+        <div class="rt"><button class="rbtn" data-act="evalOpts" aria-label="نوع التقييم ومعاييره">${ic('<path d="M9 4h6v3H9zM9 5.5H6a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1h-3"/><path d="m8.5 13.5 2.5 2.5 4.5-5"/>')}</button><span>التقييم</span></div>
       </div>
     </div>
   </div>`);
@@ -633,17 +634,25 @@ function renderMushaf() {
   if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
   bindSwipe($('#page'));
 }
-DRAWER_EXTRA.mushaf = () => { const st = S.settings, hm = st.hideMode || 'hide'; return `<div class="dlabel">نوع التسميع</div>
-  <div class="types dtypes">${TYPES.map((t, i) => `<button class="type ${rc.type === i ? 'on' : ''}" data-act="rtype" data-v="${i}" aria-pressed="${rc.type === i}"><b>${t.l}</b><span>${t.sub}</span></button>`).join('')}</div>
-  <p class="small muted" style="margin:6px 8px 2px">يقيّمكِ: ${TYPES[rc.type].who}</p>
-  ${myGroup() ? `<button class="ditem" data-act="useWird">${ico('list')}<span class="grow">ورد اليوم</span><span class="small muted">${esc(rangeLabel(wird().s, wird().from, wird().to))}</span></button>` : ''}
-  ${rc.type >= 2 ? `<button class="ditem" data-act="reviewTaj">${ico('mushaf')}<span class="grow">راجعي أحكام التجويد قبل أن تبدئي</span></button>` : ''}
-  <div class="dlabel">خيارات المصحف</div>
+DRAWER_EXTRA.mushaf = () => { const st = S.settings, hm = st.hideMode || 'hide'; return `<div class="dlabel">خيارات المصحف</div>
   <div class="dlabel" style="font-size:.8rem;margin-top:4px">عند الإخفاء أظهري:</div>
   <div class="seg" style="margin:0 4px 8px">${MODES.slice(1).map(([id, l]) => `<button class="${hm === id ? 'on' : ''}" data-act="hideMode" data-v="${id}">${id === 'hide' ? 'لا شيء' : l}</button>`).join('')}</div>
   <button class="ditem" data-act="taj" role="switch" aria-checked="${!!st.taj}">${ico('mushaf')}<span class="grow">ألوان التجويد</span><i class="sw ${st.taj ? 'on' : ''}"></i></button>
   <button class="ditem" data-act="lines" role="switch" aria-checked="${!!st.lines}">${ico('reports')}<span class="grow">آية في كل سطر</span><i class="sw ${st.lines ? 'on' : ''}"></i></button>
   <button class="ditem" data-act="index">${ico('list')}<span class="grow">فهرس السور والأجزاء</span></button>`; };
+/* نوع التقييم ومعاييره: من زر أسفل يسار المصحف */
+function openEvalOpts() {
+  const T = TYPES[rc.type];
+  openSheet(`<div id="evalSheet"><h3 style="margin:0 0 10px">نوع التقييم</h3>
+    <div class="types">${TYPES.map((t, i) => `<button class="type ${rc.type === i ? 'on' : ''}" data-act="rtype" data-v="${i}" aria-pressed="${rc.type === i}"><b>${t.l}</b><span>${t.sub}</span></button>`).join('')}</div>
+    <section class="card" style="margin-top:12px">
+      <div class="row between"><b>معايير التقييم</b><span class="small muted">يقيّمكِ: ${T.who}</span></div>
+      <ul class="crit">${T.cats.map((c) => `<li>${CATS[c][0]}</li>`).join('')}${T.rules ? '<li>قائمة أحكام كل آية حكماً حكماً</li>' : ''}</ul>
+      ${rc.type >= 2 ? '<button class="btn ghost sm" style="margin-top:10px" data-act="reviewTaj">راجعي أحكام التجويد للآيات قبل أن تبدئي</button>' : ''}
+    </section>
+    ${myGroup() ? `<button class="btn ghost block" data-act="useWird">ورد اليوم: ${esc(rangeLabel(wird().s, wird().from, wird().to))}</button>` : ''}
+    <button class="btn block" style="margin-top:8px" data-act="close">تم</button></div>`);
+}
 function bindSwipe(el) {
   if (!el) return; let x0 = null, y0 = null;
   el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
@@ -1351,7 +1360,7 @@ async function startRec() {
     rc.starting = false; rc.err = ''; rc.state = 'idle'; history.replaceState(null, '', '#mushaf'); renderMushaf();
     openSheet(`<h3>${esc(msg)}</h3><p class="small muted" style="margin-top:6px">حلول بديلة:</p>
       <ol class="small" style="margin:0;padding-inline-start:20px"><li>تأكدي من السماح للموقع باستخدام الميكروفون (في الآيفون: الإعدادات ← Safari ← الميكروفون ← سماح)، ثم حاولي مرة أخرى.</li><li>أو أرسلي تسميعك كرسالة صوتية لبوت الحلقة في تيليجرام${CONFIG.telegramBot ? '' : ' (يتفعّل قريباً)'}.</li></ol>
-      <button class="btn block" style="margin-top:12px" data-act="closeSheet">حسناً</button>`);
+      <button class="btn block" style="margin-top:12px" data-act="close">حسناً</button>`);
   };
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { fail('هذا المتصفح لا يدعم التسجيل.'); return; }
   try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { fail('تعذّر تشغيل الميكروفون. تأكدي من السماح للموقع باستخدامه.'); return; }
@@ -2007,9 +2016,10 @@ const ACT = {
   ayahNav: (el) => openAyah(card.s, card.a + +el.dataset.d),
   memo: (el) => { const k = el.dataset.k; if (S.mem[k]) delete S.mem[k]; else { S.mem[k] = Date.now(); touchDay(); } save(); Remote.pushUD(); openAyah(card.s, card.a); },
   saveRefl: (el) => { S.refl[el.dataset.k] = $('#refl').value; save(); Remote.pushUD(); toast('حُفظ تأمّلكِ'); },
-  rtype: (el) => { rc.type = +el.dataset.v; S.settings.rtype = rc.type; save(); renderDrawer(); if (curRoute() === 'mushaf') renderMushaf(); },
+  evalOpts: () => openEvalOpts(),
+  rtype: (el) => { rc.type = +el.dataset.v; S.settings.rtype = rc.type; save(); if (curRoute() === 'mushaf') renderMushaf(); if (!$('#sheet').hidden && $('#evalSheet')) openEvalOpts(); },
   /* ورد اليوم: تفتح صفحته في المصحف، ثم تسمّع منها */
-  useWird: () => { const w = wird(); S.page = ayahPage(w.s, w.from); peek = new Set(); closeDrawer(); go('mushaf'); if (curRoute() === 'mushaf') renderMushaf(); },
+  useWird: () => { const w = wird(); S.page = ayahPage(w.s, w.from); peek = new Set(); closeDrawer(); closeSheet(); go('mushaf'); if (curRoute() === 'mushaf') renderMushaf(); },
   reviewTaj: () => reviewTaj(),
   rec: () => { if (rc.starting || rc.state === 'rec') return; startRec(); },
   /* من صفحة المصحف: تسميع آيات السورة الأولى في الصفحة الظاهرة */

@@ -409,7 +409,3 @@ html.dark .rf-mic.idle{color:#7fd6bf}
 @keyframes pgP{from{transform:perspective(1400px) rotateY(75deg);opacity:.1}to{transform:perspective(1400px) rotateY(0);opacity:1}}
 .mp .w.skip{opacity:.42;text-decoration:underline dotted var(--hide) 2px;text-underline-offset:.32em}
 @media (prefers-reduced-motion:reduce){.rf-page.flipN,.rf-page.flipP{animation:none}}
-/* خيارات نوع التسميع داخل القائمة الجانبية */
-.dtypes{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:6px;margin:4px 4px 0}
-.dtypes .type{min-height:0;padding:8px 10px;border-radius:12px}
-.dtypes .type b{font-size:.9rem}.dtypes .type span{font-size:.75rem}
