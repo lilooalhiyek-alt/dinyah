@@ -409,3 +409,11 @@ html.dark .rf-mic.idle{color:#7fd6bf}
 @keyframes pgP{from{transform:perspective(1400px) rotateY(75deg);opacity:.1}to{transform:perspective(1400px) rotateY(0);opacity:1}}
 .mp .w.skip{opacity:.42;text-decoration:underline dotted var(--hide) 2px;text-underline-offset:.32em}
 @media (prefers-reduced-motion:reduce){.rf-page.flipN,.rf-page.flipP{animation:none}}
+/* تقليب كالكتاب: هامش للصفحة وفاصل بين الصفحتين أثناء التقليب */
+.mfs,.recfs{overflow:hidden}
+.mf-page,.rf-page{touch-action:pan-y;position:relative;will-change:transform;
+  background:linear-gradient(to right,var(--line) 0 1px,transparent 1px 3px,var(--line) 3px 4px,transparent 4px 6px,var(--line) 6px 7px,transparent 7px) left top/8px 100% no-repeat,var(--bg);
+  padding-left:16px!important;padding-right:12px!important}
+.pg-ghost{z-index:2;pointer-events:none}
+.pg-gutter{z-index:3;pointer-events:none;background:var(--bg);
+  background-image:linear-gradient(to right,transparent 2px,var(--muted) 2px 3px,transparent 3px 5px,var(--muted) 5px 6px,transparent 6px 8px,var(--muted) 8px 9px,transparent 9px 11px,var(--muted) 11px 12px,transparent 12px);opacity:.55}
