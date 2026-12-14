@@ -1,6 +1,6 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex } from './follow-core.js?v=11';
+import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch } from './follow-core.js?v=11';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
@@ -38,9 +38,12 @@ function maybeLocate() {
     if (ws.join('').length < 12) return;
     const f = QI.find(ws);
     if (!f || f.score < Math.max(4, L - 1)) continue;
-    /* موضع المتابعة نفسه يفسّر ما سُمع بالقدر نفسه تقريباً: نبقى (خطأ سمع في كلمة أو كلمتين لا يستدعي الانتقال) */
+    /* موضع المتابعة نفسه يفسّر ما سُمع بالقدر نفسه تقريباً: نبقى (خطأ سمع في كلمة أو كلمتين لا يستدعي الانتقال).
+       نعدّ فقط كلمات المقطع نفسه: ما بعد نهايته إكمالٌ يُلحق، لا موضعٌ نبقى عليه */
     if (gCur >= 0) {
-      let near = 0; for (let g = gCur - 8 - L; g <= gCur + la; g++) near = Math.max(near, QI.scoreAt(ws, g));
+      const g0 = sessG[0], inP = (g, j) => g + j >= g0 && g + j <= gLast;
+      let near = 0;
+      for (let g = gCur - 8 - L; g <= gCur + la; g++) { let sc = 0; for (let j = 0; j < L; j++) if (inP(g, j) && QI.w[g + j] != null && strictMatch(ws[j], QI.w[g + j])) sc++; near = Math.max(near, sc); }
       if (near >= f.score - 1) return;
     }
     let g = f.best[0];
