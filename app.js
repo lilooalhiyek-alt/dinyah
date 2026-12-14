@@ -584,13 +584,8 @@ function ayahInner(s, a, mode, open) {
   if (mode === 'init') return words.map((w) => esc(initials(w))).join(' ');
   return `<span class="dots">${'•'.repeat(Math.min(8, Math.max(3, Math.round(words.length / 2))))}</span>`;
 }
-function renderMushaf() {
-  if (rc.state === 'idle' && S.settings.rtype != null) rc.type = S.settings.rtype;
-  const st = S.settings, pg = S.page = Math.min(604, Math.max(1, S.page || 1));
-  const list = Q.pages[pg];
-  const s0 = list[0][0], j = sura(s0).j[list[0][1] - 1];
-  const names = [...new Set(list.map((x) => sura(x[0]).name))].join(' · ');
-  const w = myGroup() ? wird() : null;
+function mushafPageHTML(pg) {
+  const st = S.settings, list = Q.pages[pg], w = myGroup() ? wird() : null;
   let html = '', cur = 0;
   for (const [s, a] of list) {
     if (s !== cur) {
@@ -604,6 +599,15 @@ function renderMushaf() {
     html += `<span class="ayah ${hidden ? 'hid' : ''} ${open && st.mode !== 'show' ? 'peek' : ''}" data-act="ayah" data-k="${k}" ${inW ? 'style="box-shadow:inset 0 -3px 0 var(--gold)"' : ''}>${ayahInner(s, a, st.mode, open)} <button class="anum" data-act="card" data-k="${k}" aria-label="بطاقة الآية ${a}">${AR(a)}</button></span> `;
   }
   html += '</div>';
+  return html;
+}
+function renderMushaf() {
+  if (rc.state === 'idle' && S.settings.rtype != null) rc.type = S.settings.rtype;
+  const st = S.settings, pg = S.page = Math.min(604, Math.max(1, S.page || 1));
+  const list = Q.pages[pg];
+  const s0 = list[0][0], j = sura(s0).j[list[0][1] - 1];
+  const names = [...new Set(list.map((x) => sura(x[0]).name))].join(' · ');
+  const html = mushafPageHTML(pg);
   const ic = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const hid = st.mode !== 'show';
   const EYE = hid ? '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>' : '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>';
@@ -632,7 +636,7 @@ function renderMushaf() {
   save();
   if (rc.type !== 0) Follow.load();
   if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
-  bindSwipe($('#page'));
+  bindBook($('#page'), (d) => { const n = S.page + d; return n >= 1 && n <= 604 ? mushafPageHTML(n) : null; }, (d) => turnPage(d, true));
 }
 DRAWER_EXTRA.mushaf = () => { const st = S.settings, hm = st.hideMode || 'hide'; return `<div class="dlabel">خيارات المصحف</div>
   <div class="dlabel" style="font-size:.8rem;margin-top:4px">عند الإخفاء أظهري:</div>
@@ -652,6 +656,70 @@ function openEvalOpts() {
     </section>
     ${myGroup() ? `<button class="btn ghost block" data-act="useWird">ورد اليوم: ${esc(rangeLabel(wird().s, wird().from, wird().to))}</button>` : ''}
     <button class="btn block" style="margin-top:8px" data-act="close">تم</button></div>`);
+}
+/* ---------- تقليب كالكتاب: الصفحة تتبع الإصبع، والصفحة المجاورة تظهر بجانبها يفصل بينهما فاصل ----------
+   d = +1 الصفحة التالية (تأتي من اليسار كالمصحف)، d = -1 السابقة */
+const GUT = 14;
+function bookGhost(el, html, cls) {
+  const g = document.createElement('div');
+  g.className = el.className.replace(/\bflip[NP]\b/g, '') + ' pg-ghost ' + (cls || '');
+  g.setAttribute('aria-hidden', 'true');
+  g.style.cssText = `position:absolute;top:${el.offsetTop}px;left:${el.offsetLeft}px;width:${el.offsetWidth}px;height:${el.offsetHeight}px;overflow:hidden;margin:0`;
+  g.innerHTML = html.replace(/ id="(rv|page)"/g, '');
+  const gut = document.createElement('i'); gut.className = 'pg-gutter'; gut.setAttribute('aria-hidden', 'true');
+  gut.style.cssText = `position:absolute;top:${el.offsetTop}px;left:${el.offsetLeft}px;height:${el.offsetHeight}px;width:${GUT}px`;
+  el.parentNode.appendChild(g); el.parentNode.appendChild(gut); g._gut = gut; return g;
+}
+/* الفاصل بين الصفحتين: side = جهة الصفحة المجاورة من الحالية (-1 يسار، +1 يمين) */
+const gutAt = (el, g, x, side) => { if (g?._gut) g._gut.style.transform = `translateX(${side < 0 ? x - GUT : x + el.offsetWidth}px)`; };
+const gutT = (g, t) => { if (g?._gut) g._gut.style.transition = t; };
+const ghostRm = (g) => { g?._gut?.remove(); g?.remove(); };
+const bookPos = (el, g, d, x) => {
+  const W = el.offsetWidth + GUT;
+  el.style.transform = `translateX(${x}px)`;
+  if (g) { g.style.transform = `translateX(${x - d * W}px)`; gutAt(el, g, x, -d); }
+};
+/* حركة جاهزة (للأزرار والتقليب التلقائي): الصفحة الجديدة في el، والقديمة تخرج */
+function bookSlide(el, oldHTML, d) {
+  if (!el || !oldHTML || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const g = bookGhost(el, oldHTML), W = el.offsetWidth + GUT;
+  /* الصفحة القديمة في مكانها، والجديدة بجانبها من جهة القدوم */
+  el.style.transition = g.style.transition = 'none'; gutT(g, 'none');
+  el.style.transform = `translateX(${-d * W}px)`; g.style.transform = 'translateX(0)'; gutAt(el, g, -d * W, d);
+  void el.offsetWidth;
+  const T = 'transform .38s cubic-bezier(.2,.7,.2,1)';
+  el.style.transition = g.style.transition = T; gutT(g, T);
+  el.style.transform = 'translateX(0)'; g.style.transform = `translateX(${d * W}px)`; gutAt(el, g, 0, d);
+  setTimeout(() => { ghostRm(g); el.style.transition = el.style.transform = ''; }, 420);
+}
+/* السحب بالإصبع. neighbor(d) يعيد HTML الصفحة المجاورة أو null، وcommit(d) ينفّذ التقليب */
+function bindBook(el, neighbor, commit) {
+  if (!el) return;
+  let x0 = null, y0 = null, t0 = 0, mode = 0, d = 0, g = null, dx = 0;
+  const reset = () => { ghostRm(g); g = null; el.style.transition = el.style.transform = ''; mode = 0; x0 = null; };
+  el.addEventListener('touchstart', (e) => { if (e.touches.length > 1) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); mode = 0; dx = 0; }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (x0 == null) return;
+    dx = e.touches[0].clientX - x0; const dy = e.touches[0].clientY - y0;
+    if (!mode) { if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return; mode = Math.abs(dx) > Math.abs(dy) * 1.2 ? 1 : 2; }
+    if (mode !== 1) return;
+    if (e.cancelable) e.preventDefault();
+    const nd = dx > 0 ? 1 : -1;
+    if (nd !== d || !g) { ghostRm(g); d = nd; const h = neighbor(d); g = h ? bookGhost(el, h) : null; el.style.transition = 'none'; if (g) { g.style.transition = 'none'; gutT(g, 'none'); } }
+    bookPos(el, g, d, g ? dx : dx / 4); /* لا صفحة بعدها: مقاومة خفيفة */
+  }, { passive: false });
+  el.addEventListener('touchend', () => {
+    if (x0 == null || mode !== 1) { x0 = null; mode = 0; return; }
+    const W = el.offsetWidth + GUT, fast = Math.abs(dx) > 40 && Date.now() - t0 < 280, go = g && (Math.abs(dx) > W * 0.28 || fast);
+    const T = 'transform .3s cubic-bezier(.2,.7,.2,1)';
+    el.style.transition = T; if (g) { g.style.transition = T; gutT(g, T); }
+    if (go) {
+      bookPos(el, g, d, d * W); const dd = d, gg = g; g = null;
+      setTimeout(() => { el.style.transition = 'none'; commit(dd); ghostRm(gg); el.style.transform = ''; }, 300);
+    } else { bookPos(el, g, d, 0); const gg = g; g = null; setTimeout(() => { ghostRm(gg); el.style.transition = el.style.transform = ''; }, 300); }
+    x0 = null; mode = 0;
+  });
+  el.addEventListener('touchcancel', reset);
 }
 function bindSwipe(el) {
   if (!el) return; let x0 = null, y0 = null;
@@ -690,7 +758,7 @@ function doSearch(q) {
     + (ays.length ? `<div class="slabel">نص الآية <span class="muted small">(${AR(total)} نتيجة)</span></div>` + ays.map(([x, a]) => `<button class="sitem" data-act="goAyah" data-k="${x}:${a}"><b>${esc(sura(x).name)} · الآية ${AR(a)}</b><span class="sq">${esc(cut(sura(x).a[a - 1]))}</span></button>`).join('') : '')
     || '<p class="small muted">لا توجد نتائج. جرّبي كلمة أخرى.</p>';
 }
-function turnPage(d) { const n = S.page + d; if (n < 1 || n > 604) return; S.page = n; peek = new Set(); renderMushaf(); window.scrollTo(0, 0); const pe = $('.mf-page'); if (pe) pe.scrollTop = 0; }
+function turnPage(d, dragged) { const n = S.page + d; if (n < 1 || n > 604) return; const oldH = dragged ? null : $('#page')?.innerHTML; S.page = n; peek = new Set(); renderMushaf(); window.scrollTo(0, 0); const pe = $('.mf-page'); if (pe) pe.scrollTop = 0; if (oldH) bookSlide(pe, oldH, d); }
 
 /* فهرس المصحف */
 let idxTab = 'surah';
@@ -875,14 +943,18 @@ function recTurn(d) {
   refreshPanel();
 }
 function bindRecSwipe(el) {
-  if (!el) return; let x0 = null, y0 = null;
-  el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  el.addEventListener('touchend', (e) => {
-    if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) recTurn(dx > 0 ? 1 : -1);
-  });
+  if (!el) return;
+  return bindBook(el, (d) => {
+    if (!LINES || (rc.state !== 'rec' && rc.state !== 'ready')) return null;
+    const n = viewPage() + d; if (n < 1 || n > 604) return null;
+    const keep = [rc.vp, rc.s, rc.from, rc.to, rc.pos, rc.marks, rc.hints];
+    if (rc.state === 'ready') { const pp = pagePassage(n); rc.s = pp.s; rc.from = pp.from; rc.to = pp.to; rc.pos = 0; rc.marks = []; rc.hints = []; } else rc.vp = n;
+    const h = recitePanel(false);
+    [rc.vp, rc.s, rc.from, rc.to, rc.pos, rc.marks, rc.hints] = keep;
+    return h;
+  }, (d) => { rc.noFx = true; recTurn(d); rc.noFx = false; $('.rf-page')?.classList.remove('flipN', 'flipP'); });
 }
-function turnFx(d) { const box = $('.rf-page'); if (!box) return; box.scrollTop = 0; box.classList.remove('flipN', 'flipP'); void box.offsetWidth; box.classList.add(d > 0 ? 'flipN' : 'flipP'); }
+function turnFx(d, oldHTML) { const box = $('.rf-page'); if (!box || rc.noFx) return; box.scrollTop = 0; box.classList.remove('flipN', 'flipP'); if (oldHTML) bookSlide(box, oldHTML, d); else { void box.offsetWidth; box.classList.add(d > 0 ? 'flipN' : 'flipP'); } }
 function pageMeta(p) {
   const x = Q.pages[p]?.[0], el = $('#rfMeta'), nm = $('#rfSura');
   if (el) el.textContent = `ص ${AR(p)}${x ? ' · ج ' + AR(sura(x[0]).j[x[1] - 1]) : ''}`;
@@ -1398,8 +1470,9 @@ function refreshPanel() {
   const old = $('#rv'); if (!old) return;
   const vp = LINES && (rc.state === 'rec' || rc.state === 'ready') ? viewPage() : null, turned = vp != null && rc.shown != null && vp !== rc.shown;
   if (turned) rc.fit = null;
+  const oldH = turned ? old.outerHTML : null;
   const t = document.createElement('div'); t.innerHTML = recitePanel(false); old.replaceWith(t.firstElementChild);
-  if (turned) turnFx(vp > rc.shown ? 1 : -1);
+  if (turned) turnFx(vp > rc.shown ? 1 : -1, oldH);
   if (vp != null) { rc.shown = vp; pageMeta(vp); }
   if (!rc.fit) fitPanel();
   const n = $('#hintN'); if (n) n.textContent = nb(rc.hints.length);
