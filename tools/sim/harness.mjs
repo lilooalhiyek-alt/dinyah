@@ -88,6 +88,12 @@ export async function run(name, passage, items, opt = {}) {
   onMsg = (m) => {
     if (m.sid != null && m.sid !== sid) return;
     if (m.type === 'state') { if (m.final) finalMsg = m; else lastState = m; }
+    /* كالتطبيق: من صفحة المصحف، إتمام السورة ينقل للسورة التالية دون وقف التسجيل */
+    if (m.type === 'state' && m.final && m.done && m.report && opt.mushaf && !stopped && rc.s < 114 && rc.to >= sura(rc.s).a.length) {
+      const [f, t] = pageSpan(rc.s + 1, pageOf(rc.s + 1, 1));
+      log.push(`next→${rc.s + 1}:1 [قبله ${m.report.reached}/${m.report.words}]`); rc = { s: rc.s + 1, from: f, to: t }; ws = rangeWords(rc.s, rc.from, rc.to);
+      sid = ++run.sid; finalMsg = null; start({ resume: true, free: true, lock: false }); return;
+    }
     /* كالتطبيق: إذا بلغت آخر آية من المقطع أُلحقت الصفحة التالية من السورة (opt.noAhead يعطّله) */
     if (m.type === 'state' && !m.final && !stopped && !opt.noAhead && rc.to < sura(rc.s).p.length) {
       const lastA = ws.findIndex((y) => y.a === rc.to);

@@ -1,6 +1,6 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch } from './follow-core.js?v=11';
+import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch } from './follow-core.js?v=12';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;

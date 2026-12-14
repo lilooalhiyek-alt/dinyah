@@ -319,8 +319,10 @@ export class Tracker {
       for (let j = this.ptr + 1; j <= Math.min(this.N - 1, this.ptr + la); j++) {
         if (!strictMatch(h.w, this.E(j))) continue;
         const lastWord = j === this.N - 1;
-        if (!lastWord && !next) { jumped = 'wait'; break; }
-        if (lastWord ? (ctx.flush || ctx.now - h.t1 > 1.5) : wordMatch(next.w, this.E(j + 1))) {
+        /* سُمعت كلمة خاطئة مكان الحالية ثم جاءت التي بعدها مباشرة بالضبط: الخطأ محسوم، نكمل معها دون انتظار كلمة ثانية */
+        const quick = j === this.ptr + 1 && this.marks[this.ptr].said.length > 0;
+        if (!lastWord && !next && !quick) { jumped = 'wait'; break; }
+        if (quick || (lastWord ? (ctx.flush || ctx.now - h.t1 > 1.5) : wordMatch(next.w, this.E(j + 1)))) {
           this._gapCheck(h.t0);
           /* قبل الحكم بالنقص: هل الصوت بين آخر كلمة محسومة وهذه الكلمة يوافق الكلمات «الناقصة»؟
              (النموذج قد يخطئ قراءتها في النفَس الطويل وهي مقروءة فعلاً) */
