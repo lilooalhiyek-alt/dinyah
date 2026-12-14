@@ -99,10 +99,10 @@ async function infer(data, frames) {
   const lp = out.log_probs;
   return { lp: lp.data, T: Number(out.log_probs_len.data[0]), V: lp.dims[2] };
 }
-function snapshot(final) {
-  const t = sess.tr;
-  postMessage({ type: 'state', sid, final: !!final, ptr: t.ptr, done: t.done, jumps: sess.jumps, marks: final ? t.marks.map((m) => [m.st, m.said, m.hes, m.rep]) : sess.view(), ms: sess.ms, level: sess.level, report: final ? sess.finalReport() : null,
-    heard: sess.hyps.map((h) => h.w).join(' '), audioSec: +sess.now.toFixed(1) });
+function snapshot(final, S = sess) {
+  const t = S.tr;
+  postMessage({ type: 'state', sid, final: !!final, ptr: t.ptr, done: t.done, jumps: S.jumps, marks: final ? t.marks.map((m) => [m.st, m.said, m.hes, m.rep]) : S.view(), ms: S.ms, level: S.level, report: final ? S.finalReport() : null,
+    heard: S.hyps.map((h) => h.w).join(' '), audioSec: +S.now.toFixed(1) });
 }
 const wordsMsg = () => postMessage({ type: 'words', sid, words: sess.base0.words.map((w) => ({ disp: w.disp, ayah: w.ayah, last: w.last, srcs: w.srcs })) });
 async function loop(g) {
@@ -116,7 +116,13 @@ async function loop(g) {
   } catch (e) { postMessage({ type: 'error', msg: String(e && e.message || e) }); }
   if (g === gen) timer = setTimeout(() => loop(g), 120);
 }
-onmessage = async (ev) => {
+/* الرسائل تُعالَج واحدة بعد أخرى: الانتقال والإنهاء قد يصلان معاً، ولا يصح أن يتداخلا */
+let queue = Promise.resolve();
+onmessage = (ev) => {
+  if (ev.data && ev.data.type === 'audio') { if (sess) sess.push(rs.push(ev.data.pcm)); return; } // الصوت فوري، لا ينتظر
+  queue = queue.then(() => handle(ev)).catch(() => {});
+};
+async function handle(ev) {
   const m = ev.data;
   try {
     if (m.type === 'load') {
@@ -135,6 +141,7 @@ onmessage = async (ev) => {
       if (!(m.sampleRate > 0)) throw new Error('start needs sampleRate (AudioContext.sampleRate)');
       const words = m.tokens ? buildFromTokens(m.tokens, m.ayahOf) : buildWords(m.ayahs, m.firstAyah == null ? 1 : m.firstAyah);
       /* انتقال إلى موضع آخر أثناء التسجيل (resume): نكمل بالصوت نفسه من أول الكلمات التي دلّت على الموضع */
+      if (m.resume && !sess) return; // انتهت الجلسة قبل وصول طلب الانتقال: لا شيء نكمله
       const old = m.resume ? sess : null, loc = m.resume ? locating : null;
       if (old) while (old.busy) await sleep(20);
       const keep = old && loc ? old.audioFrom(loc.t0 - 0.3) : null;
@@ -165,8 +172,6 @@ onmessage = async (ev) => {
       }
     } else if (m.type === 'view') {
       viewP = m.p || 0;
-    } else if (m.type === 'audio') {
-      if (sess) sess.push(rs.push(m.pcm));
     } else if (m.type === 'hint') {
       if (sess) { sess.hint(m.st, m.n); snapshot(false); }
     } else if (m.type === 'stop') {
@@ -175,11 +180,11 @@ onmessage = async (ev) => {
         const s = sess; sess = null;
         while (s.busy) await sleep(30);
         try { await s.tick(true); } catch (e) {}
-        sess = s; snapshot(true); sess = null;
+        snapshot(true, s);
       } else postMessage({ type: 'nofinal', sid: m.sid });
     }
   } catch (e) { postMessage({ type: 'error', where: m.type, msg: String(e && e.message || e) }); }
-};
+}
 
 self.addEventListener('unhandledrejection', (e) => postMessage({ type: 'error', where: 'worker', msg: String(e.reason && e.reason.message || e.reason) }));
 postMessage({ type: 'alive' });

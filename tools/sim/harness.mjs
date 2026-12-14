@@ -45,7 +45,7 @@ globalThis.__infer = async (data, frames) => {
 let src = fs.readFileSync(ROOT + '/live/follow-worker.js', 'utf8');
 src = src.replace("import * as ort from './vendor/ort.wasm.bundle.min.mjs';", "const ort = { env: { wasm: {} } };")
   .replace("'./follow-core.js?v=" + VER + "'", "'" + CORE + "'");
-const i0 = src.indexOf('async function infer(data, frames) {'), i1 = src.indexOf('function snapshot(final)');
+const i0 = src.indexOf('async function infer(data, frames) {'), i1 = src.indexOf('function snapshot(final');
 if (i0 < 0 || i1 < 0) throw new Error('worker shape changed');
 src = src.slice(0, i0) + 'async function infer(data, frames) { return globalThis.__infer(data, frames); }\n' + src.slice(i1);
 src = src.replace(/if \(m\.type === 'load'\) \{[\s\S]*?\} else if \(m\.type === 'start'\)/, "if (m.type === 'load') { postMessage({ type: 'ready' }); loadIndex(); } else if (m.type === 'start')");
@@ -83,12 +83,12 @@ export function speak(items, t = 0.6, opt = {}) {
 export async function run(name, passage, items, opt = {}) {
   const sp = speak(items, 0.6, opt); SCRIPT = sp.words; INFER_MS = opt.inferMs || 0; OUT.length = 0;
   let sid = (run.sid = (run.sid || 0) + 1), rc = { ...passage }, ws = rangeWords(rc.s, rc.from, rc.to), log = [];
-  let finalMsg = null, lastState = null;
+  let finalMsg = null, lastState = null, stopped = false; // بعد الإنهاء التطبيق يُهمل طلبات الانتقال
   const start = (extra = {}) => post({ type: 'start', sid, s: rc.s, lock: !opt.mushaf, tokens: ws.map((x) => x.w), ayahOf: ws.map((x) => x.a), raws: ws.map((x) => x.i), sampleRate: SR, ...extra });
   onMsg = (m) => {
     if (m.sid != null && m.sid !== sid) return;
     if (m.type === 'state') { if (m.final) finalMsg = m; else lastState = m; }
-    if (m.type === 'locate') {
+    if (m.type === 'locate' && !stopped) {
       if (m.s === rc.s && m.a > rc.to && pageOf(m.s, m.a) <= pageOf(rc.s, rc.to) + 1) {
         const to2 = pageSpan(m.s, pageOf(m.s, m.a))[1], more = rangeWords(rc.s, rc.to + 1, to2);
         log.push(`extend→${to2}`); rc.to = to2; ws = ws.concat(more);
@@ -104,7 +104,7 @@ export async function run(name, passage, items, opt = {}) {
   const total = Math.ceil(sp.end * SR), CH = 1600, pcm = (from) => { const b = new Float32Array(CH); for (let i = 0; i < CH; i++) { const tt = (from + i) / SR; b[i] = SCRIPT.some((w) => tt >= w.t0 && tt < w.t1) ? Math.sin((from + i) / 5) * 0.2 : 0; } return b; };
   FEED = 0; for (let p = 0; p < total; p += CH) { FEED = p + CH; post({ type: 'audio', pcm: pcm(p) }); await vsleep(100); }
   await vsleep(400);
-  post({ type: 'stop', sid }); for (let k = 0; k < 200 && !OUT.some((m) => m.type === 'state' && m.final && m.sid === sid && OUT.indexOf(m) > OUT.indexOf(lastState)); k++) await vsleep(50);
+  stopped = true; post({ type: 'stop', sid }); for (let k = 0; k < 200 && !OUT.some((m) => m.type === 'state' && m.final && m.sid === sid && OUT.indexOf(m) > OUT.indexOf(lastState)); k++) await vsleep(50);
   const fin = [...OUT].reverse().find((m) => m.type === 'state' && m.final && m.sid === sid);
   const errs = OUT.filter((m) => m.type === 'error').map((m) => m.msg);
   const r = fin?.report, SIG = { ok: 'o', omit: 'X', sub: 'S', fixed: 'f', skip: 's', hint: 'h', man: 'm' }, sig = fin ? fin.marks.map((m) => (SIG[m[0]] || '-') + (m[2] ? '~' : '')).join('') : '';
