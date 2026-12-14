@@ -1027,6 +1027,8 @@ function recitePanel(done) {
     if (j == null) return paged && !all ? (rc.peek ? `<span class="w peek">${txt}</span>` : `<span class="hw" aria-hidden="true">${txt}</span>`) : `<span class="ctx">${txt}</span>`;
     const k = `${rc.s}:${x.a}:${x.i}`;
     if (all || done || (j < rc.pos && rc.marks?.[j] !== 'skip')) return `<span class="w ${hk.has(k) ? 'hint' : rc.marks?.[j] || ''}${!done && !all && j === rc.pos - 1 ? ' now' : ''}">${txt}</span>`;
+    /* سُمعت كلمة خاطئة مكان هذه: تظهر بالأحمر فوراً، وتكمل القارئة بما بعدها */
+    if (!done && !all && j === rc.wrongAt) return `<span class="w err now">${txt}</span>`;
     return rc.peek && !done ? `<span class="w peek">${txt}</span>` : `<span class="hw" aria-hidden="true">${txt}</span>`;
   };
   const med = (a) => `<span class="am">${AR(a)}</span>`;
@@ -1077,7 +1079,7 @@ const Follow = {
   ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
   load() {
     if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
-    try { this.w = new Worker('live/follow-worker.js?v=11', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
+    try { this.w = new Worker('live/follow-worker.js?v=12', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
     this.w.onmessage = (e) => this.msg(e.data);
     this.w.onerror = () => { if (!this.ready) { this.err = 'load'; this.ui(); } };
     this.w.postMessage({ type: 'load' });
@@ -1229,15 +1231,22 @@ function onFollow(m) {
   }
   const en = $('#errN'); if (en) en.textContent = nb(errCount());
   const cur = m.marks[m.ptr], note = $('#liveNote');
+  const wa = cur && cur[1].length ? pos : -1; if (wa !== rc.wrongAt) { if (wa >= 0) Fx.err(); rc.wrongAt = wa; refreshPanel(); }
   Follow.lvl = Math.max(Follow.lvl, m.level || 0);
   if (note) {
     if (!Follow.lvl && !rc.paused && Date.now() - rc.t0 > 4000) { note.textContent = 'لا يصل أي صوت من الميكروفون. تأكدي أن الميكروفون الصحيح مختار في إعدادات جهازكِ، ثم أعيدي المحاولة.'; note.className = 'livenote bad'; }
-    else if (cur && cur[1].length) { note.textContent = `توقفنا هنا: سُمعت «${cur[1][cur[1].length - 1]}» وليست الكلمة الصحيحة. أعيديها، أو اضغطي «تلميح».`; note.className = 'livenote bad'; }
+    else if (cur && cur[1].length) { note.textContent = `سُمعت «${cur[1][cur[1].length - 1]}» مكان الكلمة الحمراء. أكملي، أو صحّحيها إن أردتِ.`; note.className = 'livenote bad'; }
     else if (cur && cur[2]) { note.textContent = 'خذي وقتكِ… وإن احتجتِ مساعدة فاضغطي «تلميح».'; note.className = 'livenote gold'; }
     else { note.textContent = rc.pos ? 'أسمعكِ… أكملي' : 'أسمعكِ… ابدئي'; note.className = 'livenote'; }
   }
   extendAhead();
   if (m.done && !rc.autoEnd && rc.to >= sura(rc.s).a.length) { rc.autoEnd = true; }
+  /* من صفحة المصحف: التسجيل لا يقف عند نهاية السورة. نجهّز السورة التالية لتكمل القارئة بلا انتظار،
+     وتبقى خلاصة السورة المتمّة في التقرير. ولا يقف التسجيل إلا بالزر */
+  if (m.final && m.done && m.report && rc.fromMushaf && rc.s < 114 && rc.to >= sura(rc.s).a.length) {
+    const R = m.report;
+    return onLocate({ s: rc.s + 1, a: 1, i: 0, next: true, sum: { words: R.words, reached: R.reached, omit: R.omit, sub: R.sub, skip: R.skip, a0: R.a0, a1: R.a1 } });
+  }
   if (rc.autoEnd && note) { note.textContent = `أتممتِ سورة ${sura(rc.s).name} ✓`; note.className = 'livenote ok'; }
 }
 /* القراءة تمضي حسب القارئة: إذا بلغت آخر آية في المقطع أُلحقت الصفحة التالية من السورة قبل أن تصلها،
@@ -1271,10 +1280,10 @@ function onLocate(m) {
   let f = m.a, t = m.a; while (f > 1 && P[f - 2] === pg) f--; while (t < P.length && P[t] === pg) t++;
   rc.s = m.s; rc.from = f; rc.to = t;
   const ws = rangeWords(rc.s, rc.from, rc.to), off = ws.filter((x) => x.a === 0).length;
-  rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.jumpSeq = 0; rc.vp = null; rc.fit = null; rc.flip = 1;
+  rc.pos = off; rc.hints = []; rc.marks = []; rc.wrongAt = -1; rc.auto = null; rc.autoEnd = false; rc.jumpSeq = 0; rc.vp = null; rc.fit = null; rc.flip = 1;
   Follow.retarget(ws, off);
   renderRecite();
-  toast(`انتقلنا إلى سورة ${sura(m.s).name}، الآية ${AR(m.a)}`);
+  toast(m.next ? `أتممتِ سورة ${sura(rc.s - 1).name} ✓ أكملي سورة ${sura(m.s).name}` : `انتقلنا إلى سورة ${sura(m.s).name}، الآية ${AR(m.a)}`);
 }
 const moveText = (v) => `من سورة ${sura(v.from[0]).name} (الآية ${AR(v.from[1])}) إلى سورة ${sura(v.to[0]).name} (الآية ${AR(v.to[1])})`;
 /* خلاصة ما قُرئ في موضع قبل الانتقال عنه */
@@ -1513,7 +1522,7 @@ async function startRec() {
   /* البسملة مكتوبة ظاهرة في أول السورة ولا يُشترط قولها (قرار ليلى ١٠ ديسمبر) */
   const ws0 = rangeWords(rc.s, rc.from, rc.to), off = ws0.filter((x) => x.a === 0).length;
   try { rc.wake = await navigator.wakeLock?.request('screen'); } catch { rc.wake = null; }
-  recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.auto = null; rc.autoEnd = false; rc.paused = false; rc.cut = false; rc.moves = []; rc.jumpSeq = 0; rc.vp = null;
+  recorder.start(1000); rc.peek = false; rc.peeks = 0; rc.t0 = Date.now(); rc.pos = off; rc.hints = []; rc.marks = []; rc.wrongAt = -1; rc.auto = null; rc.autoEnd = false; rc.paused = false; rc.cut = false; rc.moves = []; rc.jumpSeq = 0; rc.vp = null;
   if (rc.type !== 0) await Follow.start(recStream, ws0, off);
   rc.starting = false; rc.state = 'rec'; renderRecite();
 }
