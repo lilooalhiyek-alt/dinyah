@@ -441,16 +441,8 @@ html.dark .rf-mic.idle{color:#7fd6bf}
 #splash .sp1 img{border-radius:26px;box-shadow:0 10px 40px rgba(0,0,0,.3);animation:spPop .6s cubic-bezier(.2,.8,.2,1.2)}
 #splash .sp1 b{font:700 2.6rem Amiri,serif;letter-spacing:.02em}
 #splash .sp1 span{font:500 1rem "IBM Plex Sans Arabic",system-ui;opacity:.85}
-#splash .sp2{background:linear-gradient(#FDF3E3,#E6D9BC);color:#8E7445;opacity:0;justify-content:space-between;padding:9vh 0 7vh;transition:opacity .5s ease}
-#splash .sp-verse{font:clamp(1.15rem,6.2vw,1.7rem)/1.7 "Amiri Quran",Amiri,serif;white-space:nowrap;color:#B7995E;text-align:center;display:flex;flex-direction:column;align-items:center}
-#splash .sp-verse small{font:500 .8rem Amiri,serif;color:#8E7445;margin-top:2px}
-#splash .sp-medw{position:relative;height:min(52vh,105vw);aspect-ratio:300/560}
-#splash .sp-med{width:100%;height:100%}
-#splash .sp-core{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font:700 clamp(1.6rem,9vw,2.6rem)/1.15 Amiri,serif;color:#2E2A72}
-#splash .sp-name{font:700 2.1rem Amiri,serif;color:#9C8150;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
-#splash .sp-name small{font:600 .95rem "IBM Plex Sans Arabic",system-ui;color:#8E7445}
-#splash.two .sp2 .sp-med{animation:spMed 1.6s ease-out}
-@keyframes spMed{from{transform:scale(.92) rotate(-4deg);opacity:.2}}
+#splash .sp2{background:#FFF8E6;opacity:0;transition:opacity .5s ease;padding:0}
+#splash .sp2 img{width:100%;height:100%;object-fit:contain}
 #splash.two .sp2{opacity:1}
 #splash.out{opacity:0;transition:opacity .5s ease}
 @keyframes spPop{from{transform:scale(.7);opacity:0}}
