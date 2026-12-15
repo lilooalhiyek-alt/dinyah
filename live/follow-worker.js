@@ -1,6 +1,6 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch } from './follow-core.js?v=13';
+import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch } from './follow-core.js?v=14';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
@@ -30,14 +30,17 @@ function maybeLocate() {
   const tr = sess.tr, N = tr.N, cur = tr.ptr;
   /* كل ما سُمع مؤخراً (لا ما بعد آخر كلمة قُبلت فقط): المتتبع قد يقبل كلمة من موضع آخر بالتسامح فيُخفي الانتقال */
   const all = sess.heard();
-  if (all.length < 4) return;
+  if (all.length < 3) return;
   const gCur = cur < N ? sessG[cur] : (N ? sessG[N - 1] + 1 : -1), gLast = N ? sessG[N - 1] : -1;
   const la = tr.started ? 4 : 6;
-  for (let L = Math.min(10, all.length); L >= 4; L--) {
+  for (let L = Math.min(10, all.length); L >= 3; L--) {
     const part = all.slice(-L), ws = part.map((h) => h.w);
     if (ws.join('').length < 12) return;
     const f = QI.find(ws);
-    if (!f || f.score < Math.max(4, L - 1)) continue;
+    if (!f || f.score < Math.max(4, L - 1)) {
+      /* ثلاث كلمات متتالية تطابق بالضبط موضعاً واحداً فقط في المصحف (١٣ حرفاً فأكثر): دليل كافٍ وأسرع */
+      if (!(f && L <= 4 && f.score === L && f.best.length === 1 && ws.join('').length >= 13)) continue;
+    }
     /* موضع المتابعة نفسه يفسّر ما سُمع بالقدر نفسه تقريباً: نبقى (خطأ سمع في كلمة أو كلمتين لا يستدعي الانتقال).
        نعدّ فقط كلمات المقطع نفسه: ما بعد نهايته إكمالٌ يُلحق، لا موضعٌ نبقى عليه */
     if (gCur >= 0) {
@@ -69,12 +72,13 @@ function maybeLocate() {
     const gg = pos[j0], gEnd = pos[kEnd];
     /* من أين نبدأ: kS أول كلمة نعتمدها. ما خرج صوته من المخزن يُقبل بما وافق (بترتيب المصحف، وما لم يُلتقط «لم يُسمع»)،
        ونكمل السماع من أول كلمة ما زال صوتها موجوداً */
+    /* من أين نبدأ: kS أول كلمة نعتمدها. الكلمات التي دلّت على الموضع تُقبل كما سُمعت (وما لم يُلتقط بينها «لم يُسمع»)،
+       ونكمل السماع بعد آخرها مباشرة: إعادة سماعها من منتصف الكلام كانت تُسقط أول كلمة أو اثنتين */
     const from = (kS) => {
-      let k = kS; while (k < LL && P[k].t0 * 16000 < sess.base + 0.35 * 16000) k++;
-      const gTo = k < LL ? pos[k] : pos[LL - 1] + 1, seen = new Set();
-      for (let q = kS; q < k; q++) if (ok[q]) seen.add(pos[q]);
+      const kE = Math.max(kS, kEnd), gTo = pos[kE] + 1, seen = new Set();
+      for (let q = kS; q <= kE; q++) if (ok[q]) seen.add(pos[q]);
       const heard = []; for (let q = pos[kS]; q < gTo; q++) heard.push(seen.has(q));
-      return { g: pos[kS], heard, t0: k < LL ? P[k].t0 : sess.now };
+      return { g: pos[kS], heard, t0: Math.min(sess.now, P[kE].t1 + 0.05) };
     };
     const fl = ok;
     if (gToSess.has(gEnd)) {
@@ -87,7 +91,7 @@ function maybeLocate() {
     } else {
       /* خارج المقطع: إكمال بعده مباشرة في السورة نفسها يكفيه أربع كلمات، وموضع آخر من المصحف يحتاج دليلاً أقوى */
       const cont = QI.loc[gEnd][0] === sess._meta.s && gLast >= 0 && gEnd > gLast && gEnd - gLast <= 200;
-      if (!cont && !(f.score >= 5 || matched.join('').length >= 18)) continue;
+      if (!cont && !(f.score >= 5 || matched.join('').length >= 18 || (f.best.length === 1 && f.score === L && matched.join('').length >= 13))) continue;
       /* مقطع اختارته القارئة من نموذج التسميع (lock) وأتمّته: نتيجته تبقى له، فلا ننتقل عنه إلى موضع آخر */
       if (!cont && sess._meta.lock && tr.ptr >= sess.cHi) return; // (cHi: نهاية المقطع المختار، قبل أي إلحاق)
       let kS = j0; if (cont) while (kS < kEnd && !(ok[kS] && pos[kS] > gLast)) kS++;
