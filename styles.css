@@ -441,7 +441,7 @@ html.dark .rf-mic.idle{color:#7fd6bf}
 #splash .sp1 img{border-radius:26px;box-shadow:0 10px 40px rgba(0,0,0,.3);animation:spPop .6s cubic-bezier(.2,.8,.2,1.2)}
 #splash .sp1 b{font:700 2.6rem Amiri,serif;letter-spacing:.02em}
 #splash .sp1 span{font:500 1rem "IBM Plex Sans Arabic",system-ui;opacity:.85}
-#splash .sp2{background:linear-gradient(#FDF2DE,#F7EAD1);opacity:0;transition:opacity .5s ease;padding:0}
+#splash .sp2{background:#FFF8E6;opacity:0;transition:opacity .5s ease;padding:0}
 #splash .sp2 img{width:100%;height:100%;object-fit:contain}
 #splash.two .sp2{opacity:1}
 #splash.out{opacity:0;transition:opacity .5s ease}
