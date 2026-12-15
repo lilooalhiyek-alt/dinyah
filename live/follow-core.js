@@ -413,6 +413,7 @@ export class Resampler {
 // النموذج متدرب على مقاطع تبدأ بسكوت وفيها جملة كاملة، فنقطع الصوت عند الوقفات (السكتات)
 // ونعيد قراءة النفَس الحالي كل ما زاد الصوت.
 const VF = 320; // إطار كشف الصوت: 20 مللي ثانية
+const LIVE_SEC = 7, LIVE_EDGE = 1.2; // نافذة القراءة الحية وهامش التداخل (ثوانٍ)
 export class FollowSession {
   // infer(feats Float32Array, frames) => Promise<{lp, T, V}>
   constructor(words, infer, opts = {}) {
@@ -581,7 +582,12 @@ export class FollowSession {
       let sf = 0; for (let i = this.vad.length - 1; i >= 0 && !this.vad[i]; i--) sf++;
       const silentFor = sf * VF / SR;
       if (total - this.anchor >= SR * 0.3 && this._hasSpeech(this.anchor, total)) {
-        const { hyps, ctx } = await this._decode(this.anchor, total);
+        /* العرض الحي يقرأ آخر LIVE_SEC ثوانٍ فقط، وما قبلها يبقى كما قُرئ في المرات السابقة (كان ثابتاً).
+           في النفَس الطويل كانت كل قراءة تعيد المقطع كله (حتى ١٦ث) فيتأخر الجوال ويتجمّد العرض.
+           الحكم النهائي لا يتغير: المقطع يُقرأ كاملاً بحدوده عند إغلاقه (_close) */
+        const from = Math.max(this.anchor, total - LIVE_SEC * SR), cut = from > this.anchor ? from / SR + LIVE_EDGE : -1;
+        const dec = await this._decode(from, total), ctx = dec.ctx;
+        const hyps = cut < 0 ? dec.hyps : (this.seen || []).filter((h) => h.t0 < cut && h.t0 >= this.anchor / SR - 0.05).concat(dec.hyps.filter((h) => h.t0 >= cut));
         const prev = this.seen || [], conf = this.base0.o.confirmSec, stab = this.base0.o.stableSec, winEnd = ctx.winEnd;
         hyps.forEach((h, i) => {
           const q = prev.find((x) => x.w === h.w && Math.abs(x.t0 - h.t0) < 0.25);
