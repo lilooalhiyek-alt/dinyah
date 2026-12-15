@@ -1,6 +1,6 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch } from './follow-core.js?v=14';
+import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch, SR } from './follow-core.js?v=15';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
@@ -21,6 +21,29 @@ function mapSession() { // موضع كل كلمة من كلمات الجلسة �
   if (!QI || !meta || !meta.s || !meta.raws) return;
   sessG = sess.base0.words.map((x) => (x.ayah > 0 ? QI.gOf(meta.s, x.ayah, meta.raws[x.src]) : -1));
   gToSess = new Map(); sessG.forEach((g, k) => { if (g >= 0 && !gToSess.has(g)) gToSess.set(g, k); });
+}
+/* ---- فواتح السور (الحروف المقطّعة: «الم»، «يس»، «حم»…) ----
+   النموذج يسمع الفاتحة في أول النفَس ثم يُسقطها من قراءته إذا طال الكلام بعدها، فلا تكون ضمن ما «سُمع» ساعة تحديد الموضع،
+   فكانت تبقى «لم تُسمع» ولا تظهر. إذا بدأ الموضع الجديد بعد الفاتحة مباشرة، وكانت القراءة الحية قد سمعتها قبل أول كلمة منه
+   (منفصلة أو ملتصقة بها)، دخلت معه مقروءةً. وإن لم تُسمع بقيت كما هي: لا تُحسب للقارئة ولا عليها.
+   x: {g, heard, t0} كما يعيدها from. prev: الكلمة المسموعة قبل أول كلمة معتمدة (إن وافقت موضعها قبلها مباشرة). tFirst: بداية أول كلمة معتمدة */
+const MUQ = new Set([2, 3, 7, 10, 11, 12, 13, 14, 15, 19, 20, 26, 27, 28, 29, 30, 31, 32, 36, 38, 40, 41, 42, 43, 44, 45, 46, 50, 68]);
+function opening(x, prev, tFirst, inside) {
+  const s = QI.loc[x.g][0]; if (!MUQ.has(s)) return x;
+  const g1 = QI.ay.get(s + ':1'), n = s === 42 ? 2 : 1; // الشورى فاتحتها آيتان: «حم» ثم «عسق»
+  const can = (g) => !inside || gToSess.has(g);
+  let g = x.g, t = tFirst, add = 0;
+  /* «يسوالقرءان» كلمة واحدة في المسموع نفسه: الفاتحة والكلمة التي بعدها معاً */
+  if (prev && g - g1 >= 2 && g - g1 <= n + 1 && can(g - 1) && can(g - 2)) {
+    const pre = QI.w[g - 2];
+    if (prev.w.length > pre.length && prev.w.startsWith(pre) && strictMatch(prev.w.slice(pre.length), QI.w[g - 1])) { g -= 2; add = 2; t = prev.t0; }
+  }
+  while (g > g1 && g - g1 <= n && can(g - 1)) {
+    const pre = QI.w[g - 1], at = sess.sawBefore(pre, QI.w[g], t, pre.length < 2 ? 2 : 1); // الحرف الواحد («ص»، «ق»، «ن») يحتاج قراءتين
+    if (at == null) break;
+    g--; add++; t = at;
+  }
+  return add ? { g, heard: new Array(add).fill(true).concat(x.heard), t0: x.t0 } : x;
 }
 function maybeLocate() {
   if (!sess || !QI || !sessG || !sess.tr) return;
@@ -74,11 +97,12 @@ function maybeLocate() {
        ونكمل السماع من أول كلمة ما زال صوتها موجوداً */
     /* من أين نبدأ: kS أول كلمة نعتمدها. الكلمات التي دلّت على الموضع تُقبل كما سُمعت (وما لم يُلتقط بينها «لم يُسمع»)،
        ونكمل السماع بعد آخرها مباشرة: إعادة سماعها من منتصف الكلام كانت تُسقط أول كلمة أو اثنتين */
-    const from = (kS) => {
+    const from = (kS, inside) => {
       const kE = Math.max(kS, kEnd), gTo = pos[kE] + 1, seen = new Set();
       for (let q = kS; q <= kE; q++) if (ok[q]) seen.add(pos[q]);
       const heard = []; for (let q = pos[kS]; q < gTo; q++) heard.push(seen.has(q));
-      return { g: pos[kS], heard, t0: Math.min(sess.now, P[kE].t1 + 0.05) };
+      const prev = kS > 0 && !ok[kS - 1] && pos[kS - 1] === pos[kS] - 1 ? P[kS - 1] : null;
+      return opening({ g: pos[kS], heard, t0: Math.min(sess.now, P[kE].t1 + 0.05) }, prev, P[kS].t0, inside);
     };
     const fl = ok;
     if (gToSess.has(gEnd)) {
@@ -86,7 +110,7 @@ function maybeLocate() {
       const jE = gToSess.get(gEnd);
       if (jE >= cur - 12 && jE <= cur + 1) return;               // المتتبع على الموضع، أو إعادة لما قُرئ للتو
       let kS = j0; while (kS < kEnd && !(ok[kS] && gToSess.has(pos[kS]))) kS++;
-      const x = from(kS), j = gToSess.get(x.g);
+      const x = from(kS, true), j = gToSess.get(x.g);
       sess.jumpTo(j, x.t0, x.heard); sess._fin = false; hold = now + 2500; snapshot(false);
     } else {
       /* خارج المقطع: إكمال بعده مباشرة في السورة نفسها يكفيه أربع كلمات، وموضع آخر من المصحف يحتاج دليلاً أقوى */
@@ -167,13 +191,16 @@ async function handle(ev) {
       if (m.resume && !sess) return; // انتهت الجلسة قبل وصول طلب الانتقال: لا شيء نكمله
       const old = m.resume ? sess : null, loc = m.resume ? locating : null;
       if (old) while (old.busy) await sleep(20);
-      const keep = old && loc ? old.audioFrom(loc.t0 - 0.3) : null;
+      /* نكمل السماع من أول النفَس الذي دلّ على الموضع (حدّ طبيعي قبله سكوت)، لا من منتصف الكلام: النموذج يُسقط أول كلمة
+         أو اثنتين إذا بدأ صوته من وسط جملة. وما سُمع قبل loc.t0 لا يُعاد حسابه (jumpTo يكتمه) */
+      const b0 = old && loc ? Math.max(old.base / SR, Math.min(old.anchor / SR, loc.t0 - 0.3)) : 0;
+      const keep = old && loc ? old.audioFrom(b0) : null;
       gen++; clearTimeout(timer);
       sid = m.sid || 0;
       sess = new FollowSession(words, infer, { free: !!m.free }); sess._meta = { s: m.s, raws: m.raws, lock: !!m.lock };
       if (!(m.resume && rs)) rs = new Resampler(m.sampleRate);
       mapSession();
-      if (loc && gToSess && gToSess.has(loc.g)) sess.jumpTo(gToSess.get(loc.g), 0.3, loc.heard); // الصوت المنقول يبدأ قبل الكلمة بـ٠٫٣ث
+      if (loc && gToSess && gToSess.has(loc.g)) sess.jumpTo(gToSess.get(loc.g), loc.t0 - b0, loc.heard); // الصوت المنقول يبدأ عند b0
       if (keep && keep.length) sess.push(keep);
       locating = null; viewP = 0; hold = Date.now() + (m.resume ? 2500 : 0);
       wordsMsg();
