@@ -21,7 +21,7 @@ const Q = JSON.parse(fs.readFileSync(ROOT + '/data/quran.json', 'utf8'));
 const isMark = (x) => /^[ۖ-ۜ۞۩]+$/.test(x);
 globalThis.fetch = async () => ({ ok: true, json: async () => Q });
 // ---- نموذج وهمي: يحوّل الكلام المكتوب إلى مخرجات CTC حسب نافذة القراءة ----
-const WIN = { start: 0 }; let SCRIPT = [], INFER_MS = 0;
+const WIN = { start: 0 }; let SCRIPT = [], INFER_MS = 0, MIDDROP = false;
 const D = FollowSession.prototype._decode;
 let FEED = 0; // عدد العينات التي أُرسلت للعامل حتى الآن (الزمن المطلق)
 const P = FollowSession.prototype.push;
@@ -33,11 +33,18 @@ globalThis.__infer = async (data, frames) => {
   const T = Math.floor(frames / 4), V = 31, lp = new Float32Array(T * V).fill(-14);
   const put = (f, v) => { if (f >= 0 && f < T) { for (let k = 0; k < V; k++) lp[f * V + k] = -14; lp[f * V + v] = -0.01; } };
   for (let f = 0; f < T; f++) lp[f * V] = -0.01;
+  /* سلوك النموذج الحقيقي كما ظهر في تسجيلات فعلية (خيارات، معطّلة افتراضاً):
+     fade: فاتحة السورة («يس») تُسمع في أول النفَس ثم تسقط من القراءة إذا امتدت النافذة بعدها أكثر من fade ثانية.
+     glue: الكلمة تلتصق بالتي بعدها («يسوالقرءان»).
+     midDrop: إذا بدأت النافذة من وسط الكلام (بلا سكوت قبلها) ضاعت الكلمات التي تبدأ في ثانيتها الأولى */
+  const wEnd = ws + T * 0.04, mid = MIDDROP && SCRIPT.some((w) => w.t0 < ws - 0.02 && ws - w.t1 < 0.2);
   for (const w of SCRIPT) {
     if (w.t1 < ws - 0.1 || w.t0 > ws + T * 0.04) continue;
+    if (w.fade && wEnd - w.t0 > w.fade) continue;
+    if (mid && w.t0 >= ws - 0.02 && w.t0 < ws + 1) continue;
     const f0 = Math.round((w.t0 - ws) / 0.04);
     [...w.h].forEach((ch, k) => put(f0 + 2 * k, LETTERS.indexOf(ch) + 1));
-    put(f0 + 2 * w.h.length, SEP);
+    if (!w.glue) put(f0 + 2 * w.h.length, SEP);
   }
   return { lp, T, V };
 };
@@ -63,25 +70,26 @@ export function rangeWords(s, from, to) { const o = []; for (let a = from; a <= 
 const pageOf = (s, a) => sura(s).p[a - 1];
 const pageSpan = (s, p) => { const P = sura(s).p; let f = 0, t = 0; P.forEach((x, k) => { if (x === p) { if (!f) f = k + 1; t = k + 1; } }); return [f, t]; };
 // كلام: قائمة عناصر: نص قرآني {s, from, to, drop:[أرقام كلمات تُحذف], swap:{رقم: 'كلمة'}} أو {say:'كلام'} أو {pause: ثوانٍ}
+// وللنص القرآني أيضاً: fade:{'آية:كلمة': ثوانٍ} و glue:{'آية:كلمة': true} (انظر النموذج الوهمي أعلاه)
 export function speak(items, t = 0.6, opt = {}) {
   const out = []; let n = 0;
-  const add = (h) => { const d = Math.max(0.3, 0.08 * h.length + 0.06); out.push({ h, t0: t, t1: t + d }); t += d + (opt.gap ?? 0.1); n++; if (opt.breath && n % opt.breath === 0) t += opt.breathPause ?? 0.7; };
+  const add = (h, x) => { const d = Math.max(0.3, 0.08 * h.length + 0.06); out.push({ h, t0: t, t1: t + d, ...(x || {}) }); t += d + (opt.gap ?? 0.1); n++; if (opt.breath && n % opt.breath === 0) t += opt.breathPause ?? 0.7; };
   for (const it of items) {
     if (it.pause != null) { t += it.pause; continue; }
-    if (it.say != null) { it.say.split(' ').map(normWord).filter(Boolean).forEach(add); t += it.after ?? 0.8; continue; }
+    if (it.say != null) { it.say.split(' ').map(normWord).filter(Boolean).forEach((h) => add(h)); t += it.after ?? 0.8; continue; }
     for (let a = it.from; a <= it.to; a++) {
       const ws = rangeWords(it.s, a, a); let h = ws.map((x) => normWord(x.w));
       // دمج الجزيئات كما يفعل المحرك (كلمة «يا» ونحوها تلتصق بما قبلها) غير مهم هنا: النموذج الوهمي ينطقها منفصلة
-      h = h.map((x, k) => (it.swap && it.swap[a + ':' + k]) || x).filter((x, k) => !(it.drop || []).includes(a + ':' + k)).filter(Boolean);
+      h = h.map((x, k) => ({ h: (it.swap && it.swap[a + ':' + k]) || x, fade: it.fade && it.fade[a + ':' + k], glue: it.glue && it.glue[a + ':' + k] })).filter((x, k) => !(it.drop || []).includes(a + ':' + k)).filter((x) => x.h);
       if (it.cut && it.cut.a === a) h = h.slice(it.cut.from || 0, it.cut.to ?? h.length);
-      h.forEach(add); t += it.ayahPause ?? 0.9;
+      h.forEach((x) => add(x.h, { ...(x.fade ? { fade: x.fade } : {}), ...(x.glue ? { glue: true } : {}) })); t += it.ayahPause ?? 0.9;
     }
   }
   return { words: out, end: t + 1.5 };
 }
 // ---- تشغيل سيناريو: يحاكي دور التطبيق (onLocate: إلحاق أو انتقال) ----
 export async function run(name, passage, items, opt = {}) {
-  const sp = speak(items, 0.6, opt); SCRIPT = sp.words; INFER_MS = opt.inferMs || 0; OUT.length = 0;
+  const sp = speak(items, 0.6, opt); SCRIPT = sp.words; INFER_MS = opt.inferMs || 0; MIDDROP = !!opt.midDrop; OUT.length = 0;
   let sid = (run.sid = (run.sid || 0) + 1), rc = { ...passage }, ws = rangeWords(rc.s, rc.from, rc.to), log = [];
   let finalMsg = null, lastState = null, stopped = false; // بعد الإنهاء التطبيق يُهمل طلبات الانتقال
   const start = (extra = {}) => post({ type: 'start', sid, s: rc.s, lock: !opt.mushaf, tokens: ws.map((x) => x.w), ayahOf: ws.map((x) => x.a), raws: ws.map((x) => x.i), sampleRate: SR, ...extra });

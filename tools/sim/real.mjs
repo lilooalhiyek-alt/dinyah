@@ -27,7 +27,7 @@ let FEED = 0; // عدد العينات التي أُرسلت للعامل حتى
 const P = FollowSession.prototype.push;
 FollowSession.prototype.push = function (pcm) { if (this._abs0 == null) this._abs0 = (FEED - pcm.length) / SR; return P.call(this, pcm); };
 FollowSession.prototype._decode = async function (a, b) { WIN.start = (Math.max(0, a - this.base) + this.base) / SR + (this._abs0 || 0); return D.call(this, a, b); };
-import * as ortR from '/home/claude/dinyah/live/vendor/ort.wasm.bundle.min.mjs';
+const ortR = await import(ROOT + '/live/vendor/ort.wasm.bundle.min.mjs'); // من مجلد المشروع نفسه أينما كان
 ortR.env.wasm.numThreads = 1;
 const MODEL = await ortR.InferenceSession.create(fs.readFileSync(ROOT + '/live/model/quran-asr-small.int8.onnx'));
 export const INF = { n: 0, ms: 0, slow: 1 };

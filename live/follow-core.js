@@ -429,6 +429,7 @@ export class FollowSession {
     this.anchor = 0; // عينة بداية النفَس الحالي (مطلقة)
     this.vad = []; this.vAcc = 0; this.vN = 0; this.floor = 0.002; this.level = 0;
     this.busy = false; this.lastRun = 0; this.ms = 0; this.hyps = []; this.hints = []; this.lastCtx = null; this.skip = null; this.merged = [];
+    this.trail = []; // أثر القراءات الحية الأخيرة كما سُمعت: [كلمة، بدايتها، نهايتها] لكل قراءة (انظر sawBefore)
   }
   get total() { return this.base + this.len; }
   get now() { return this.total / SR; }
@@ -595,6 +596,7 @@ export class FollowSession {
           h.stable = winEnd - h.since >= conf && (i < hyps.length - 1 || silentFor >= stab);
         });
         this.seen = hyps; this.hyps = hyps; this.lastCtx = ctx.lp ? ctx : null;
+        if (cut < 0 && dec.hyps.length) { this.trail.push(dec.hyps.map((h) => [h.w, h.t0, h.t1])); if (this.trail.length > 30) this.trail.shift(); }
       } else if (this.lastCtx == null) this.hyps = [];
       this._replay();
       this.ms = Date.now() - t0;
@@ -615,7 +617,10 @@ export class FollowSession {
       if (ok) b._ok({ t0: tSec, t1: tSec }); else { if (!b.marks[b.ptr].st) b._set(b.ptr, 'skip', tSec); b.ptr++; }
     }
     if (b.ptr >= b.N) b.done = true;
-    const cut = Math.max(this.base, Math.floor(tSec * SR) - Math.floor(0.3 * SR));
+    /* السماع يكمل من أول النفَس الحالي (حدّ طبيعي قبله سكوت) إن كان الانتقال في أثنائه، لا من منتصف الكلام:
+       النموذج يُسقط أول كلمة أو اثنتين إذا بدأ صوته من وسط جملة، فكانت الكلمة التالية للانتقال تُحسب ناقصة وهي مقروءة.
+       وما قبل tSec من هذا النفَس لا يُعاد حسابه (mute) */
+    const cut = Math.min(this.anchor, Math.max(this.base, Math.floor(tSec * SR) - Math.floor(0.3 * SR)));
     this.base0 = b; this.anchor = cut; this.skip = cut; this.merged = []; this._lh = null;
     this.log = this.log.filter((h) => h.t0 < tSec - 0.05);
     this.hyps = []; this.seen = []; this.lastCtx = null; this.hints = this.hints.filter((x) => x.t > tSec);
@@ -633,6 +638,24 @@ export class FollowSession {
   audioFrom(tSec) {
     const a = Math.max(0, Math.floor(tSec * SR) - this.base);
     return this.buf.slice(Math.min(a, this.len), this.len);
+  }
+  /* هل سمعت القراءة الحية الكلمة pre قبل الكلمة word مباشرةً (word تبدأ عند الثانية t0 تقريباً)؟
+     منفصلةً («يس» ثم «والقرءان») أو ملتصقةً بها («يسوالقرءان»). need: في كم قراءة على الأقل. تعيد وقت بداية pre أو null.
+     النموذج يسمع فواتح السور (الحروف المقطّعة) في أول النفَس ثم يُسقطها من قراءته إذا طال الكلام بعدها،
+     فلا تبقى في آخر قراءة؛ وهذا الأثر يحفظ أنها سُمعت */
+  sawBefore(pre, word, t0, need = 1) {
+    let n = 0, at = null;
+    for (const L of this.trail) {
+      for (let i = 0; i < L.length; i++) {
+        const [w, a, b] = L[i];
+        const glued = w.length > pre.length && w.startsWith(pre) && a < t0 && b > t0 && strictMatch(w.slice(pre.length), word);
+        const apart = i > 0 && L[i - 1][0] === pre && Math.abs(a - t0) <= 0.5 && strictMatch(w, word);
+        if (!glued && !apart) continue;
+        const s = glued ? a : L[i - 1][1]; n++; if (at == null || s < at) at = s;
+        break;
+      }
+    }
+    return n >= need ? at : null;
   }
   // كل ما سُمع منذ بداية الجلسة أو آخر انتقال: المثبَّت ثم الثابت من القراءة الحية
   heard() { return this.log.concat(this.hyps.filter((h) => h.stable && h.t0 >= this.anchor / SR - 0.05)); }
