@@ -1108,29 +1108,52 @@ const Follow = {
     }
   },
   /* تبدأ مع التسجيل وعلى نفس المايك (فتح المايك مرتين يتعارض في الآيفون) */
+  /* مسار الصوت إلى المحرك. يبقى قائماً بين التسميعات ما دام الميكروفون نفسه مفتوحاً
+     (في الآيفون: مصدر جديد من ميكروفون سبق ربطه بسياق أُغلق قد يصل صامتاً) */
+  async wire(stream, fresh) {
+    if (!fresh && this.ctx && this.ctx.state !== 'closed' && this.wStream === stream && this.node) { await this.ctx.resume(); return; }
+    this.unwire();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AC(); await this.ctx.resume(); this.wStream = stream;
+    this.src = this.ctx.createMediaStreamSource(stream);
+    const send = (pcm) => { this.pcmN = (this.pcmN || 0) + 1; if (this.on && !rc.paused) this.w.postMessage({ type: 'audio', pcm }, [pcm.buffer]); };
+    try {
+      await this.ctx.audioWorklet.addModule('live/pcm-worklet.js?v=5');
+      this.node = new AudioWorkletNode(this.ctx, 'pcm-tap', { numberOfInputs: 1, numberOfOutputs: 0 });
+      this.node.port.onmessage = (e) => send(e.data);
+      this.src.connect(this.node);
+    } catch {
+      this.node = this.ctx.createScriptProcessor(4096, 1, 1);
+      this.node.onaudioprocess = (e) => send(new Float32Array(e.inputBuffer.getChannelData(0)));
+      const mute = this.ctx.createGain(); mute.gain.value = 0; this.src.connect(this.node); this.node.connect(mute); mute.connect(this.ctx.destination);
+    }
+  },
+  unwire() {
+    try { this.node?.disconnect(); this.src?.disconnect(); } catch { /* لا شيء */ }
+    try { this.ctx?.close(); } catch { /* لا شيء */ }
+    this.ctx = this.src = this.node = this.wStream = null;
+  },
+  /* حارس: إن لم يصل صوت إلى المحرك خلال ثوانٍ من البدء نعيد بناء المسار مرة */
+  guard() {
+    clearTimeout(this.gT); const n0 = this.pcmN || 0, sid = this.sid;
+    this.gT = setTimeout(async () => {
+      if (!this.on || this.sid !== sid || rc.paused || (this.pcmN || 0) > n0) return;
+      try { await this.wire(this.wStream, true); } catch { /* */ }
+      const n1 = this.pcmN || 0;
+      setTimeout(() => { if (this.on && this.sid === sid && (this.pcmN || 0) === n1) { const n = $('#liveNote'); if (n) { n.textContent = 'لا يصل الصوت إلى المتابعة. أوقفي التسجيل وابدئي من جديد.'; n.className = 'livenote warn'; } } }, 3500);
+    }, 3000);
+  },
   async start(stream, ws, off = 0) {
     if (!this.ready || !stream) return false;
     this.off = off; this.lvl = 0; ws = ws.slice(off);
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AC(); await this.ctx.resume();
-      this.src = this.ctx.createMediaStreamSource(stream);
-      const send = (pcm) => { if (this.on && !rc.paused) this.w.postMessage({ type: 'audio', pcm }, [pcm.buffer]); };
-      try {
-        await this.ctx.audioWorklet.addModule('live/pcm-worklet.js?v=5');
-        this.node = new AudioWorkletNode(this.ctx, 'pcm-tap', { numberOfInputs: 1, numberOfOutputs: 0 });
-        this.node.port.onmessage = (e) => send(e.data);
-        this.src.connect(this.node);
-      } catch {
-        this.node = this.ctx.createScriptProcessor(4096, 1, 1);
-        this.node.onaudioprocess = (e) => send(new Float32Array(e.inputBuffer.getChannelData(0)));
-        const mute = this.ctx.createGain(); mute.gain.value = 0; this.src.connect(this.node); this.node.connect(mute); mute.connect(this.ctx.destination);
-      }
+      await this.wire(stream);
       this.words = null; this.lastFinal = null; this.on = true; this.sid = (this.sid || 0) + 1;
       /* lock: المقطع اختارته من نموذج التسميع (وردها مثلاً)، فإذا أتمّته بقيت النتيجة له. ومن صفحة المصحف تتابعها المتابعة أينما قرأت */
       this.w.postMessage({ type: 'start', sid: this.sid, s: rc.s, lock: !rc.fromMushaf, tokens: ws.map((x) => x.w), ayahOf: ws.map((x) => x.a), raws: ws.map((x) => x.i), sampleRate: this.ctx.sampleRate });
+      this.guard();
       return true;
-    } catch { this.halt(); return false; }
+    } catch { this.halt(); this.unwire(); return false; }
   },
   hint(n) { if (this.on) this.w.postMessage(n ? { type: 'hint', st: 'man', n } : { type: 'hint' }); },
   /* أثناء التسجيل: القارئة تقرأ من موضع آخر في المصحف، فالمقطع صار ذلك الموضع. نكمل بالميكروفون نفسه */
@@ -1143,12 +1166,7 @@ const Follow = {
   extend(more) { if (!this.on) return; this.lastFinal = null; this.w.postMessage({ type: 'extend', sid: this.sid, tokens: more.map((x) => x.w), ayahOf: more.map((x) => x.a), raws: more.map((x) => x.i) }); },
   /* الصفحة التي قلّبت إليها بيدها (ترجّح موضعها إذا تكررت العبارة في المصحف) */
   view(p) { if (this.on) this.w.postMessage({ type: 'view', p: p || 0 }); },
-  halt() {
-    this.on = false;
-    try { this.node?.disconnect(); this.src?.disconnect(); } catch { /* لا شيء */ }
-    try { this.ctx?.close(); } catch { /* لا شيء */ }
-    this.ctx = this.src = this.node = null;
-  },
+  halt() { this.on = false; clearTimeout(this.gT); if (!micLive()) this.unwire(); },
   /* تنهي الجلسة وتعيد التقرير النهائي. المحرك يبقى يسمع بعد إتمام المقطع، فنطلب التقرير منه دائماً عند الإنهاء؛
      وإن لم يُجب خلال ١٥ ثانية نكتفي بآخر تقرير وصل */
   stop() {
@@ -1489,7 +1507,7 @@ function setBlob(b) { keepRec(b); if (rc.cut) { rc.cut = false; toast('أوقف 
 /* الميكروفون: يُفتح مرة ويُعاد استخدامه، ويُغلق إذا خرجت من التطبيق أو مرت ٤ دقائق بلا تسجيل */
 let micKeep = null, micIdle = 0;
 const micLive = () => !!micKeep && micKeep.getAudioTracks().some((t) => t.readyState === 'live');
-function micRelease() { if (recorder) return; micKeep?.getTracks().forEach((t) => t.stop()); micKeep = null; }
+function micRelease() { if (recorder) return; Follow.unwire(); micKeep?.getTracks().forEach((t) => t.stop()); micKeep = null; }
 document.addEventListener('visibilitychange', () => { if (document.hidden && !recorder) micRelease(); });
 async function startRec() {
   rc.err = ''; Fx.unlock(); Fx.click(true); rc.starting = true;
