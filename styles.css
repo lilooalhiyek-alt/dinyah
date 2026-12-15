@@ -336,7 +336,7 @@ details[open].more summary::after,details[open].gnote summary::after{content:'�
 .pill.er{color:var(--bad)}
 .pill.er:has(b:empty){display:none}
 .pill.er b{color:inherit}
-.recfs:has(.rf-mic.paused) .rf-page{opacity:.4;transition:opacity .3s}
+.recfs:has(.rf-mic.paused) .rf-page{opacity:.85;transition:opacity .3s}
 
 /* زر «سمّعي» العائم في صفحة المصحف */
 .mfab{position:fixed;inset-inline-end:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:40;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.75rem;font-weight:700;color:var(--pri)}
@@ -455,3 +455,8 @@ html.dark .rf-mic.idle{color:#7fd6bf}
 #splash.out{opacity:0;transition:opacity .5s ease}
 @keyframes spPop{from{transform:scale(.7);opacity:0}}
 @media (prefers-reduced-motion:reduce){#splash .sp1 img{animation:none}}
+/* بعد إيقاف التسجيل: شريحة «انتهى التسميع» للمراجعة والإرسال، والزر يكمل التسجيل */
+.recfs .done-chip{display:flex;align-items:center;justify-content:space-between;gap:10px;width:calc(100% - 24px);border:1.5px solid var(--gold);background:var(--card);color:var(--ink);font:inherit;cursor:pointer;padding:10px 14px}
+.recfs .done-chip b{color:var(--gold);font-size:1.05rem}
+.recfs .done-chip span{color:var(--muted);font-weight:500;font-size:.88rem}
+.rf-mic.arming button{transform:scale(.94);transition:transform .15s}
