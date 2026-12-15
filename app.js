@@ -1079,7 +1079,7 @@ const Follow = {
   ok() { return typeof Worker !== 'undefined' && !!(window.AudioContext || window.webkitAudioContext) && !!window.WebAssembly; },
   load() {
     if (this.w || this.err || !this.ok()) { if (!this.ok()) this.err = 'unsupported'; return; }
-    try { this.w = new Worker('live/follow-worker.js?v=14', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
+    try { this.w = new Worker('live/follow-worker.js?v=15', { type: 'module' }); } catch { this.err = 'unsupported'; this.ui(); return; }
     this.w.onmessage = (e) => this.msg(e.data);
     this.w.onerror = () => { if (!this.ready) { this.err = 'load'; this.ui(); } };
     this.w.postMessage({ type: 'load' });
@@ -1150,7 +1150,8 @@ const Follow = {
       await this.wire(stream);
       this.words = null; this.lastFinal = null; this.on = true; this.sid = (this.sid || 0) + 1;
       /* lock: المقطع اختارته من نموذج التسميع (وردها مثلاً)، فإذا أتمّته بقيت النتيجة له. ومن صفحة المصحف تتابعها المتابعة أينما قرأت */
-      this.w.postMessage({ type: 'start', sid: this.sid, s: rc.s, lock: !rc.fromMushaf, tokens: ws.map((x) => x.w), ayahOf: ws.map((x) => x.a), raws: ws.map((x) => x.i), sampleRate: this.ctx.sampleRate });
+      /* من صفحة المصحف (free): لا مقطع مختار، فالنتيجة لما قُرئ فعلاً فقط، لا لآيات الصفحة كلها */
+      this.w.postMessage({ type: 'start', sid: this.sid, s: rc.s, lock: !rc.fromMushaf, free: !!rc.fromMushaf, tokens: ws.map((x) => x.w), ayahOf: ws.map((x) => x.a), raws: ws.map((x) => x.i), sampleRate: this.ctx.sampleRate });
       this.guard();
       return true;
     } catch { this.halt(); this.unwire(); return false; }

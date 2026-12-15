@@ -298,10 +298,12 @@ export class Tracker {
       // 1) الكلمة المتوقعة (تنقبل فوراً)
       /* أثناء النطق: الكلمة الأخيرة المسموعة قد تكون نصف كلمة («الرحـ») والمطابقة متسامحة، فلا نُظهرها حتى تكتمل حرفياً أو تثبت.
          (لا يمس الحكم النهائي: فيه كل الكلمات ثابتة) */
-      const whole = (w) => w === e || skel(w) === skel(e);
+      /* وآخر النافذة الحية لا يُعتمد عليه: النموذج يحفظ القرآن فيكتب تتمة الآية قبل أن تُقرأ. فلا تُقبل كلمة غير ثابتة
+         إلا إذا انتهت قبل آخر الصوت المقروء بـ٠٫٤ث (وإلا ظهرت الكلمة على الشاشة قبل أن تنطقها القارئة) */
+      const whole = (w, t1 = h.t1) => (w === e || skel(w) === skel(e)) && (ctx.winEnd == null || h.old || t1 <= ctx.winEnd - 0.4);
       if (!ahead && wordMatch(h.w, e)) { if (!stable && !whole(h.w)) break; this._ok(h); okF(h); continue; }
       // كلمتين مسموعة = كلمة واحدة متوقعة، أو العكس
-      if (next && e.length >= 4 && wordMatch(h.w + next.w, e) && !wordMatch(next.w, e2 || '')) { if (!(stable && (next.old || next.stable || ctx.flush)) && !whole(h.w + next.w)) break; this._ok({ ...h, t1: next.t1 }); okF(next); k++; continue; }
+      if (next && e.length >= 4 && wordMatch(h.w + next.w, e) && !wordMatch(next.w, e2 || '')) { if (!(stable && (next.old || next.stable || ctx.flush)) && !whole(h.w + next.w, next.t1)) break; this._ok({ ...h, t1: next.t1 }); okF(next); k++; continue; }
       if (e2 && stable && e.length + e2.length >= 5 && lev(h.w, e + e2) <= 1) { this._ok(h); if (!this.done) this._ok(h); okF(h); continue; }
       if (!stable) break; // الكلمة لسه تتغير، ننتظر
 
@@ -331,7 +333,10 @@ export class Tracker {
             let skipped = ''; for (let s = this.ptr; s < j; s++) skipped += this.E(s);
             present = forcedGap(ctx.lp, ctx.T, ctx.V, lastF, h.f0, skipped) <= o.gapOk;
           }
-          for (let s = this.ptr; s < j; s++) this._set(s, present ? (this.marks[s].said.length ? 'fixed' : 'ok') : (this.marks[s].said.length ? 'sub' : 'omit'), h.t0);
+          /* قبل أول كلمة مقبولة (بداية التسجيل أو بعد انتقال): ما سبقها هو موضع البداية الذي اختارته القارئة،
+             فيُعلَّم «لم تُسمع» (skip) لا خطأً. وما بعد البداية نقصٌ أو إبدال */
+          const lead0 = !this.started;
+          for (let s = this.ptr; s < j; s++) this._set(s, present ? (this.marks[s].said.length ? 'fixed' : 'ok') : lead0 ? 'skip' : (this.marks[s].said.length ? 'sub' : 'omit'), h.t0);
           this.ptr = j; this._ok(h); okF(h); jumped = true; break;
         }
       }
@@ -413,7 +418,16 @@ export class Resampler {
 // النموذج متدرب على مقاطع تبدأ بسكوت وفيها جملة كاملة، فنقطع الصوت عند الوقفات (السكتات)
 // ونعيد قراءة النفَس الحالي كل ما زاد الصوت.
 const VF = 320; // إطار كشف الصوت: 20 مللي ثانية
-const LIVE_SEC = 7, LIVE_EDGE = 1.2; // نافذة القراءة الحية وهامش التداخل (ثوانٍ)
+/* ما عُرف عن نموذج السمع بالتجربة على تسجيلات حقيقية (١٥ ديسمبر)، وعليه بُنيت هذه الثوابت:
+   - مداه نحو ١٠ ثوانٍ: في نافذة أطول يُسقط الكلمات الأولى منها. فلا يُقرأ مقطع أطول من maxSec.
+   - إذا بدأت النافذة وسط الكلام أسقط أول ثانيتين تقريباً، وإذا انتهت وسط الكلام كتب آخرها من حفظه لا من الصوت.
+     فحدود المقاطع عند الوقفات، وإن لم توجد وقفة فنافذة منزلقة يُهمل ذيلها ويُعاد أولها (TAIL / OVER).
+   - إذا سكتت القارئة وسط الآية قد يكتب خاتمة الآية في السكوت («كلمة شبح»). فكل كلمة لا صوت تحتها تُحذف (_voiced). */
+const LIVE_SEC = 7, LIVE_EDGE = 2.0; // نافذة القراءة الحية، وأولها الذي لا يُعتمد عليه إن بدأت وسط الكلام (ثوانٍ)
+const TAIL = 1.2, OVER = 3.0;        // النافذة المنزلقة: ذيل لا يُثبَّت، وتداخل مع النافذة التالية (ثوانٍ)
+const LONG2 = 1.8;                   // وقفة طويلة وآخر ما قبلها غير محسوم: نعيد قراءته بسكوت أطول (ثوانٍ)
+/* عدد كلمات الأحرف المقطّعة في أول السورة (يس، الم، حم عسق…): النموذج كثيراً لا يكتبها */
+export const MUQATTAAT = { 2: 1, 3: 1, 7: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 1, 19: 1, 20: 1, 26: 1, 27: 1, 28: 1, 29: 1, 30: 1, 31: 1, 32: 1, 36: 1, 38: 1, 40: 1, 41: 1, 42: 2, 43: 1, 44: 1, 45: 1, 46: 1, 50: 1, 68: 1 };
 export class FollowSession {
   // infer(feats Float32Array, frames) => Promise<{lp, T, V}>
   constructor(words, infer, opts = {}) {
@@ -424,7 +438,10 @@ export class FollowSession {
     this.cLo = opts.free ? words.length : 0; this.cHi = opts.free ? 0 : words.length; this.free = !!opts.free;
     this.log = []; this.jumps = 0; // log: ما سُمع في المقاطع المثبَّتة (لمعرفة أين تقرأ)
     this.infer = infer;
-    this.maxSec = opts.maxSec || 16; this.pauseSec = opts.pauseSec || 0.45;
+    this.maxSec = opts.maxSec || 9; this.pauseSec = opts.pauseSec || 0.3;
+    /* hist: لقطة المتتبع قبل كل مقطع مثبَّت (للرجوع إليها إذا تبيّن أن القارئة كانت قد انتقلت إلى موضع آخر)
+       cEnd: آخر زمن ثُبّت. floorT: زمن آخر انتقال (لا يُبحث عن الموضع بما سُمع قبله) */
+    this.hist = []; this.cEnd = 0; this.floorT = 0; this.mem = []; this._pend = null;
     this.buf = new Float32Array(SR * 40); this.len = 0; this.base = 0; // base: رقم أول عينة في المخزن
     this.anchor = 0; // عينة بداية النفَس الحالي (مطلقة)
     this.vad = []; this.vAcc = 0; this.vN = 0; this.floor = 0.002; this.level = 0;
@@ -451,18 +468,6 @@ export class FollowSession {
     }
   }
   hint(st, n) { for (let i = 0; i < (n || 1); i++) this.hints.push({ t: this.now, st: st || 'hint' }); this._replay(); }
-  // آخر وقفة [بدايتها، نهايتها) بالعينات داخل المدى
-  _lastPause(from, to) {
-    const need = Math.round(this.pauseSec * SR / VF);
-    const end = Math.min(this.vad.length, Math.floor(to / VF)) - 1, lo = Math.max(0, Math.floor(from / VF));
-    let run = 0, runEnd = -1;
-    for (let i = end; i >= lo; i--) {
-      if (!this.vad[i]) { if (run === 0) runEnd = i + 1; run++; }
-      else { if (run >= need) return [(i + 1) * VF, runEnd * VF]; run = 0; }
-    }
-    if (run >= need) return [lo * VF, runEnd * VF];
-    return null;
-  }
   _hasSpeech(from, to) {
     let c = 0; for (let i = Math.floor(from / VF); i < Math.min(this.vad.length, Math.ceil(to / VF)); i++) c += this.vad[i];
     return c >= 4;
@@ -494,17 +499,6 @@ export class FollowSession {
     }
     return null;
   }
-  // أطول سكتة قصيرة (≥ ٠٫١٢ث) في المدى: ترجع منتصفها أو 0
-  _bestGap(from, to) {
-    const lo = Math.max(0, Math.floor(from / VF)), hi = Math.min(this.vad.length, Math.floor(to / VF));
-    let best = 0, at = 0, run = 0;
-    for (let i = lo; i <= hi; i++) {
-      if (i < hi && !this.vad[i]) { run++; continue; }
-      if (run >= 6 && run > best) { best = run; at = Math.floor((i - run / 2) * VF); }
-      run = 0;
-    }
-    return at;
-  }
   async _decode(fromAbs, toAbs) {
     const start = Math.max(0, fromAbs - this.base), end = Math.min(this.len, toAbs - this.base), n = end - start;
     const winStart = (this.base + start) / SR, winEnd = (this.base + end) / SR;
@@ -512,8 +506,16 @@ export class FollowSession {
     const { data, frames } = fbank(this.buf.subarray(start, end));
     const { lp, T, V } = await this.infer(data, frames);
     const scale = (n / SR) / T;
-    const hyps = greedyWords(lp, T, V).map((w) => ({ w: w.w, f0: w.f0, f1: w.f1, t0: winStart + w.f0 * scale, t1: winStart + w.f1 * scale }));
+    const hyps = greedyWords(lp, T, V).map((w) => ({ w: w.w, f0: w.f0, f1: w.f1, t0: winStart + w.f0 * scale, t1: winStart + w.f1 * scale }))
+      .filter((h) => this._voiced(h.t0, h.t1) >= 2);
     return { hyps, ctx: { lp, T, V, winStart, winEnd } };
+  }
+  /* كم إطاراً فيه صوت تحت هذه الكلمة. الكلمة الحقيقية يصحبها صوت؛ و«الشبح» يكتبه النموذج من حفظه في السكوت
+     (خاتمة الآية إذا سكتت القارئة وسطها)، فلو قُبل لحُسب لها ما لم تقرأه */
+  _voiced(t0, t1) {
+    const a = Math.max(0, Math.floor((t0 - 0.08) * SR / VF)), b = Math.min(this.vad.length, Math.ceil((t1 + 0.08) * SR / VF));
+    let n = 0; for (let i = a; i < b; i++) n += this.vad[i];
+    return n;
   }
   // يقرأ المقطع [anchor, cut) بحدوده ويحسمه. clean = لم يظهر فيه خطأ ولا كلمة معلّقة
   async _close(cut) {
@@ -528,8 +530,9 @@ export class FollowSession {
   }
   _apply(t, cut, end) {
     const cs = cut / SR, es = (end || cut) / SR;
-    this.base0 = t; this.anchor = cut; this.skip = cut; this.merged = [];
-    if (this._lh) { for (const h of this._lh) this.log.push({ w: h.w, t0: h.t0, t1: h.t1 }); if (this.log.length > 80) this.log.splice(0, this.log.length - 80); this._lh = null; }
+    this.hist.push({ from: this.cEnd, tEnd: es, base: this.base0 }); if (this.hist.length > 24) this.hist.shift();
+    this.base0 = t; this.anchor = cut; this.skip = cut; this.merged = []; this.cEnd = es; this._pend = null;
+    if (this._lh) { for (const h of this._lh) this.log.push({ w: h.w, t0: h.t0, t1: h.t1 }); if (this.log.length > 120) this.log.splice(0, this.log.length - 120); this._lh = null; }
     this.hints = this.hints.filter((x) => x.t > es);
     this.hyps = this.hyps.filter((h) => h.t0 >= cs - 0.05); this.seen = this.hyps; this.lastCtx = null;
   }
@@ -551,19 +554,47 @@ export class FollowSession {
       if (!(long || p.ended || final)) return false;   // ننتظر حتى يُعرف طول الوقفة (ثانية على الأكثر) ليكون القطع واحداً على كل الأجهزة
       /* نقرأ المقطع مع سكوت الوقفة كله (حتى ثانية): النموذج يُخرج آخر كلمة متأخراً قليلاً فيحتاج سكوتاً بعدها.
          والمقطع التالي يبدأ قبل نهاية ذلك السكوت بـ٠٫٣ث */
-      const end = p.p0 + Math.min(p.len, SR), cut = end - Math.floor(0.3 * SR);
-      const c = await this._close(end);
-      if (c.clean || long) { this._apply(c.t, cut, end); return true; }
-      this.merged.push([end, cut]); this.skip = p.p0 + p.len;  // وقفة قصيرة غير نظيفة (قد تكون وسط كلمة): ندمجها مع ما بعدها
-      return true;
+      if (this._pend !== p.p0) {
+        const end = p.p0 + Math.min(p.len, SR), cut = end - Math.floor(0.3 * SR);
+        const c = await this._close(end);
+        if (c.clean) { this._apply(c.t, cut, end); return true; }
+        if (!long) { this.merged.push([end, cut]); this.skip = p.p0 + p.len; return true; }  // وقفة قصيرة غير نظيفة (قد تكون وسط كلمة): ندمجها مع ما بعدها
+        this._pend = p.p0;
+      }
+      /* وقفة طويلة وآخر ما قبلها غير محسوم (النموذج يشوّه آخر كلمة قبل سكوت قصير): نعيد قراءته بسكوت أطول ثم نحسم.
+         الطولان (ثانية ثم LONG2) من الصوت وحده، فالحكم واحد على كل الأجهزة */
+      if (!(p.len >= LONG2 * SR || p.ended || final)) return false;
+      const end = p.p0 + Math.min(p.len, Math.floor(LONG2 * SR)), c = await this._close(end);
+      this._apply(c.t, end - Math.floor(0.3 * SR), end); return true;
     }
-    // لا وقفة صالحة داخل الحد الأقصى للمقطع
-    if (total > limit + SR || (final && total > limit)) {
-      const m = this.merged.length ? this.merged[this.merged.length - 1] : null, g = m ? 0 : (this._bestGap(this.anchor + 2.5 * SR, limit) || limit);
-      const c = await this._close(m ? m[0] : g); this._apply(c.t, m ? m[1] : g, m ? m[0] : g); return true;
+    // لا وقفة داخل الحد الأقصى للمقطع (قراءة متصلة)
+    if (total >= limit) {
+      const m = this.merged.length ? this.merged[this.merged.length - 1] : null;
+      if (m) { const c = await this._close(m[0]); this._apply(c.t, m[1], m[0]); return true; }  // آخر وقفة قصيرة مررنا بها
+      await this._slide(limit); return true;
     }
     if (final && total - this.anchor > 0) { const c = await this._close(total); this._apply(c.t, total); this.base0.carry = []; return false; }
     return false;
+  }
+  /* نافذة منزلقة للقراءة المتصلة بلا وقفات: نقرأ [anchor, limit) ونثبّت كلماتها ما عدا الذيل (آخر TAIL ث)،
+     ونقطة التثبيت C في أوسع فراغ بين كلمتين قرب الذيل. والنافذة التالية تبدأ قبل C بـOVER ث ليُقرأ ما بعد C في سياق كامل،
+     وما تكرر منها قبل C يُهمل (mute). الحدود من الصوت وحده */
+  async _slide(limit) {
+    const { hyps, ctx } = await this._decode(this.anchor, limit), lim = limit / SR, keepEnd = lim - TAIL;
+    let n = 0; while (n < hyps.length && hyps[n].t1 <= keepEnd) n++;
+    let C = keepEnd;
+    if (n > 0) {
+      let best = -1, at = n;
+      for (let k = n; k >= Math.max(1, n - 3); k--) { const gap = (k < hyps.length ? hyps[k].t0 : lim) - hyps[k - 1].t1; if (gap > best + 0.04) { best = gap; at = k; } }
+      n = at; C = Math.min(lim - 0.8, (hyps[n - 1].t1 + (n < hyps.length ? hyps[n].t0 : lim)) / 2);
+    }
+    const t = this.base0.clone(), list = t.carry.map((h) => ({ ...h, old: true })).concat(hyps.slice(0, n));
+    const used = t.process(list, this.hints.filter((x) => x.t <= C), Object.assign({}, ctx, { now: C, flush: true }));
+    t.carry = list.slice(used).map((h) => ({ w: h.w, t0: h.t0, t1: h.t1 }));
+    if (t.done) t.carry = [];
+    t.mute = Math.max(t.mute == null ? -1 : t.mute, C);
+    this._lh = hyps.slice(0, n);
+    this._apply(t, Math.max(this.anchor + Math.floor(1.5 * SR), Math.floor((C - OVER) * SR)), Math.floor(C * SR));
   }
   async tick(force) {
     if (this.busy) return null;
@@ -589,10 +620,16 @@ export class FollowSession {
         const dec = await this._decode(from, total), ctx = dec.ctx;
         const hyps = cut < 0 ? dec.hyps : (this.seen || []).filter((h) => h.t0 < cut && h.t0 >= this.anchor / SR - 0.05).concat(dec.hyps.filter((h) => h.t0 >= cut));
         const prev = this.seen || [], conf = this.base0.o.confirmSec, stab = this.base0.o.stableSec, winEnd = ctx.winEnd;
+        /* mem: متى رُئيت كل كلمة أول مرة، ولا يُنسى ذلك بتذبذب قراءة واحدة. steady = بقيت كما هي مدة كافية
+           (حتى الكلمة الأخيرة أثناء الكلام). تُستعمل لمعرفة موضع القراءة بسرعة، لا للحكم على الكلمات */
+        const mem = (this.mem = this.mem.filter((x) => winEnd - x.last < 1.6 && x.t0 >= this.anchor / SR - 0.3));
         hyps.forEach((h, i) => {
           const q = prev.find((x) => x.w === h.w && Math.abs(x.t0 - h.t0) < 0.25);
           h.since = q ? q.since : winEnd;
           h.stable = winEnd - h.since >= conf && (i < hyps.length - 1 || silentFor >= stab);
+          let m = mem.find((x) => x.w === h.w && Math.abs(x.t0 - h.t0) < 0.3);
+          if (m) { m.last = winEnd; m.t0 = h.t0; } else mem.push(m = { w: h.w, t0: h.t0, first: winEnd, last: winEnd });
+          h.steady = winEnd - m.first >= conf;
         });
         this.seen = hyps; this.hyps = hyps; this.lastCtx = ctx.lp ? ctx : null;
       } else if (this.lastCtx == null) this.hyps = [];
@@ -602,24 +639,56 @@ export class FollowSession {
     } finally { this.busy = false; }
   }
   /* ---- الانتقال والإلحاق ---- */
-  /* انتقال داخل المقطع إلى الكلمة j (قرأت من موضع بعيد عن موضع المتابعة):
-     ما بين الموضعين يصير «لم تُسمع» (skip) لا خطأً، والرجوع للخلف إعادة تُقيَّم من جديد */
-  jumpTo(j, tSec, heard = []) {
-    const b = this.tr.clone(), p0 = b.ptr;
+  _fit(b) { // لقطة قديمة أُخذت قبل إلحاق كلمات بالمقطع: نمدّها إلى طوله الحالي
+    const W = this.base0.words;
+    if (b.words !== W) { b.words = W; b.N = W.length; while (b.marks.length < b.N) b.marks.push({ st: null, said: [], hes: false, rep: false, t: null }); b.done = b.ptr >= b.N; }
+    return b;
+  }
+  /* حالة المتتبع قبل ما سُمع ابتداءً من tFirst: اللقطة المثبَّتة التي قبله، وعليها ما قُرئ بعدها وقبل tFirst في الموضع القديم.
+     (ما سُمع من tFirst فصاعداً كان من موضع آخر، فلا يُحسب على الموضع القديم) */
+  before(tFirst) {
+    const ent = this.hist.find((e) => e.tEnd > tFirst + 0.05);
+    const pre = ent ? this.log.filter((h) => h.t1 > ent.from + 0.08 && h.t1 <= tFirst - 0.05)
+      : this.hyps.filter((h) => (h.stable || h.steady) && h.t1 > this.cEnd + 0.08 && h.t1 <= tFirst - 0.05);
+    const b = this._fit((ent ? ent.base : this.base0).clone());
+    const list = b.carry.concat(pre).map((h) => ({ w: h.w, t0: h.t0, t1: h.t1, old: true }));
+    if (list.length) b.process(list, this.hints.filter((x) => x.t <= tFirst), { lp: null, now: tFirst, flush: true });
+    b.carry = [];
+    return b;
+  }
+  /* هل قبل tFirst كلام لم تفسّره كلمة معروفة؟ (للأحرف المقطّعة في أول السورة: تُقرأ والنموذج لا يكتبها).
+     لا يُحسب من الكلام ما كان استعاذة أو بسملة مسموعة */
+  spokeBefore(tFirst, n = 1) {
+    const lo = Math.max(0, tFirst - 3.5), f0 = Math.floor(lo * SR / VF), f1 = Math.min(this.vad.length, Math.floor((tFirst - 0.04) * SR / VF));
+    const known = this.log.concat(this.hyps).filter((h) => PRE.has(h.w) && h.t1 > lo && h.t0 < tFirst);
+    let sp = 0, last = -1;
+    for (let f = f0; f < f1; f++) { if (!this.vad[f]) continue; const t = f * VF / SR; if (known.some((h) => t >= h.t0 - 0.15 && t <= h.t1 + 0.2)) continue; sp++; last = f; }
+    return sp * VF / SR >= 0.35 * n && tFirst - (last + 1) * VF / SR <= 1.6;
+  }
+  /* القارئة الآن عند الكلمة j، وأول ما سُمع منها هناك كان عند tFirst.
+     o.words: المقطع صار غير المقطع (سورة أو صفحة أخرى)، وإلا فالموضع داخل المقطع نفسه.
+     o.lead: عدد كلمات فاتحة السورة قبل j التي قُرئت ولم يكتبها النموذج.
+     لا يُقطع الصوت ولا يُعاد سماعه: ما ثُبّت من الكلمات المسموعة هناك يُحمل كما سُمع (carry)، والمقطع الجاري يكمل كما هو.
+     ما بين الموضعين «لم تُسمع» (skip) لا خطأ، والرجوع للخلف إعادة تُقيَّم من جديد */
+  relocate(j, tFirst, o = {}) {
+    let b;
+    if (o.words) {
+      b = new Tracker(o.words, this.base0.o);
+      this.cLo = o.free ? b.N : 0; this.cHi = o.free ? 0 : b.N; this.free = !!o.free;
+    } else b = this.before(tFirst);
+    j = Math.max(0, Math.min(j, b.N));
+    const p0 = b.ptr;
     if (p0 < b.N) { b.marks[p0].said = []; b.marks[p0].hes = false; }
-    for (let s = p0; s < j; s++) if (!b.marks[s].st) b._set(s, 'skip', tSec);
-    b.ptr = j; b.replay = -1; b.carry = []; b.started = false; b.lastProgress = tSec; b.okT = tSec; b.done = false; b.mute = tSec;
-    /* heard: كلمات من الموضع الجديد سُمعت قبل tSec وخرج صوتها من المخزن: الموافِقة منها تُقبل، وغيرها «لم تُسمع» */
-    for (const ok of heard) {
-      if (b.ptr >= b.N) break;
-      if (ok) b._ok({ t0: tSec, t1: tSec }); else { if (!b.marks[b.ptr].st) b._set(b.ptr, 'skip', tSec); b.ptr++; }
-    }
-    if (b.ptr >= b.N) b.done = true;
-    const cut = Math.max(this.base, Math.floor(tSec * SR) - Math.floor(0.3 * SR));
-    this.base0 = b; this.anchor = cut; this.skip = cut; this.merged = []; this._lh = null;
-    this.log = this.log.filter((h) => h.t0 < tSec - 0.05);
-    this.hyps = []; this.seen = []; this.lastCtx = null; this.hints = this.hints.filter((x) => x.t > tSec);
-    this.jumps++; this.lastRun = 0;
+    for (let s = p0; s < j; s++) if (!b.marks[s].st) b._set(s, 'skip', tFirst);
+    for (let s = Math.max(0, j - (o.lead || 0)); s < j; s++) if (!b.marks[s].st || b.marks[s].st === 'skip') b._set(s, 'ok', tFirst);
+    b.ptr = j; b.replay = -1; b.started = false; b.lastProgress = tFirst; b.okT = tFirst; b.done = j >= b.N;
+    b.mute = Math.max(tFirst - 0.1, this.cEnd);          // ما قبل ذلك من القراءة الحية قُرئ في الموضع القديم
+    /* اللقطة قبل حمل الكلمات المثبَّتة: يُرجع إليها إن تبيّن بعدُ انتقال آخر وقع خلالها */
+    this.hist = tFirst < this.cEnd ? [{ from: tFirst - 0.2, tEnd: this.cEnd, base: b.clone() }] : [];
+    b.carry = this.log.filter((h) => h.t0 >= tFirst - 0.05).map((h) => ({ w: h.w, t0: h.t0, t1: h.t1 }));
+    this.base0 = b; this.floorT = tFirst; this.mem = [];
+    this.hints = this.hints.filter((x) => x.t > tFirst);
+    this.jumps++;
     this._replay();
   }
   /* إلحاق كلمات بآخر المقطع (أكملت القراءة بعد نهايته) */
@@ -629,13 +698,12 @@ export class FollowSession {
     while (b.marks.length < b.N) b.marks.push({ st: null, said: [], hes: false, rep: false, t: null });
     this._replay();
   }
-  // الصوت المخزَّن من الثانية tSec إلى الآن (لإكمال الاستماع في جلسة جديدة دون فقدان ما قيل)
-  audioFrom(tSec) {
-    const a = Math.max(0, Math.floor(tSec * SR) - this.base);
-    return this.buf.slice(Math.min(a, this.len), this.len);
+  /* كل ما سُمع منذ آخر انتقال: المثبَّت ثم الثابت من القراءة الحية.
+     loose: ومعه ما بقي كما هو مدة كافية ولو لم يتبعه سكوت (لمعرفة الموضع بسرعة) */
+  heard(loose) {
+    return this.log.filter((h) => h.t0 >= this.floorT - 0.05)
+      .concat(this.hyps.filter((h) => (h.stable || (loose && h.steady)) && h.t1 > this.cEnd + 0.08));
   }
-  // كل ما سُمع منذ بداية الجلسة أو آخر انتقال: المثبَّت ثم الثابت من القراءة الحية
-  heard() { return this.log.concat(this.hyps.filter((h) => h.stable && h.t0 >= this.anchor / SR - 0.05)); }
   // مدى التقرير [lo, hi): المضمون + ما قُرئ فعلاً
   span(t = this.tr) {
     let first = -1, last = -1;
@@ -644,8 +712,8 @@ export class FollowSession {
     if (first >= 0) { lo = Math.min(lo, first); hi = Math.max(hi, last + 1); }
     return lo < hi ? [lo, hi] : [0, 0];
   }
-  finalReport() {
-    const t = this.tr, [lo, hi] = this.span(t), r = t.report(lo, hi);
+  finalReport(t = this.tr) {
+    const [lo, hi] = this.span(t), r = t.report(lo, hi);
     r.lo = lo; r.hi = hi; r.total = t.N;
     if (hi > lo) { r.a0 = t.words[lo].ayah; r.a1 = t.words[hi - 1].ayah; }
     return r;

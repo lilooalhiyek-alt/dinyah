@@ -1,6 +1,6 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch } from './follow-core.js?v=14';
+import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch, MUQATTAAT } from './follow-core.js?v=15';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
@@ -15,11 +15,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function loadIndex() {
   fetch(new URL('../data/quran.json', import.meta.url).href).then((r) => r.json()).then((q) => { QI = new QuranIndex(q.surahs, isMark); if (sess) mapSession(); }).catch(() => {});
 }
-function mapSession() { // موضع كل كلمة من كلمات الجلسة في المصحف
+const gOfWords = (words, meta) => words.map((x) => (x.ayah > 0 ? QI.gOf(meta.s, x.ayah, meta.raws[x.src]) : -1)); // موضع كل كلمة في المصحف
+function mapSession() {
   sessG = null; gToSess = null;
   const meta = sess && sess._meta;
   if (!QI || !meta || !meta.s || !meta.raws) return;
-  sessG = sess.base0.words.map((x) => (x.ayah > 0 ? QI.gOf(meta.s, x.ayah, meta.raws[x.src]) : -1));
+  sessG = gOfWords(sess.base0.words, meta);
   gToSess = new Map(); sessG.forEach((g, k) => { if (g >= 0 && !gToSess.has(g)) gToSess.set(g, k); });
 }
 function maybeLocate() {
@@ -29,7 +30,9 @@ function maybeLocate() {
   if (locating) return;
   const tr = sess.tr, N = tr.N, cur = tr.ptr;
   /* كل ما سُمع مؤخراً (لا ما بعد آخر كلمة قُبلت فقط): المتتبع قد يقبل كلمة من موضع آخر بالتسامح فيُخفي الانتقال */
-  const all = sess.heard();
+  let all = sess.heard(true);
+  /* ما قبل سكوت طويل (٤ث فأكثر) قراءةٌ سابقة: لا يُربط بما بعده (ختام آية قبل الوقفة + بداية آية بعدها ليسا مقطعاً واحداً) */
+  for (let k = all.length - 1; k > 0; k--) if (all[k].t0 - all[k - 1].t1 >= 4) { if (all.length - k >= 3) all = all.slice(k); break; }
   if (all.length < 3) return;
   const gCur = cur < N ? sessG[cur] : (N ? sessG[N - 1] + 1 : -1), gLast = N ? sessG[N - 1] : -1;
   const la = tr.started ? 4 : 6;
@@ -48,6 +51,13 @@ function maybeLocate() {
       let near = 0;
       for (let g = gCur - 8 - L; g <= gCur + la; g++) { let sc = 0; for (let j = 0; j < L; j++) if (inP(g, j) && QI.w[g + j] != null && strictMatch(ws[j], QI.w[g + j])) sc++; near = Math.max(near, sc); }
       if (near >= f.score - 1) return;
+      /* انزلاق في متشابه: أول ما سُمع هو نفسه ما في موضع المتابعة (كلمتان فأكثر)، ثم اختلف في كلمتين على الأكثر
+         («ألا إنهم هم المفسدون ولكن لا يشعرون» وهي في «…هم السفهاء ولكن لا يعلمون»): خطأ في موضعها، لا انتقال */
+      for (let g = gCur - 3; g <= gCur + 1; g++) {
+        let sc = 0, pre = 0, preL = 0, run = true;
+        for (let j = 0; j < L; j++) { const m = inP(g, j) && QI.w[g + j] != null && strictMatch(ws[j], QI.w[g + j]); if (m) sc++; if (run && m) { pre++; preL += ws[j].length; } else run = false; }
+        if (pre >= 2 && preL >= 6 && sc >= L - 2) return;
+      }
     }
     let g = f.best[0];
     if (f.best.length > 1) { // عبارة متكررة في المصحف: لا ننتقل إلا إذا تعيّن موضع واحد داخل المقطع، أو في الصفحة المعروضة
@@ -57,7 +67,7 @@ function maybeLocate() {
       if (inside.length === 1) g = inside[0]; else if (onView.length === 1) g = onView[0]; else return;
     }
     /* ما سُمع قبل هذه الكلمات ويوافق ما قبل الموضع نفسه في المصحف يدخل معها (تبدأ النتيجة من أول ما قُرئ هناك).
-       نتسامح مع كلمة أو كلمتين لم يلتقطهما السمع الآلي بينها (تُستعاد بإعادة السماع إن بقي صوتها) */
+       نتسامح مع كلمة أو كلمتين لم يلتقطهما السمع الآلي بينها */
     const pos = ws.map((x, k) => g + k), ok = ws.map((x, k) => QI.w[g + k] != null && strictMatch(x, QI.w[g + k]));
     let st0 = all.length - L, gS = g;
     while (st0 > 0 && gS > 0) {
@@ -69,25 +79,17 @@ function maybeLocate() {
     const P = all.slice(st0), W = P.map((h) => h.w), LL = P.length;
     const j0 = ok.indexOf(true), kEnd = ok.lastIndexOf(true), matched = W.filter((x, k) => ok[k]);
     if (matched.every((x) => PRE.has(x))) return; // استعاذة أو بسملة فقط
-    const gg = pos[j0], gEnd = pos[kEnd];
-    /* من أين نبدأ: kS أول كلمة نعتمدها. ما خرج صوته من المخزن يُقبل بما وافق (بترتيب المصحف، وما لم يُلتقط «لم يُسمع»)،
-       ونكمل السماع من أول كلمة ما زال صوتها موجوداً */
-    /* من أين نبدأ: kS أول كلمة نعتمدها. الكلمات التي دلّت على الموضع تُقبل كما سُمعت (وما لم يُلتقط بينها «لم يُسمع»)،
-       ونكمل السماع بعد آخرها مباشرة: إعادة سماعها من منتصف الكلام كانت تُسقط أول كلمة أو اثنتين */
-    const from = (kS) => {
-      const kE = Math.max(kS, kEnd), gTo = pos[kE] + 1, seen = new Set();
-      for (let q = kS; q <= kE; q++) if (ok[q]) seen.add(pos[q]);
-      const heard = []; for (let q = pos[kS]; q < gTo; q++) heard.push(seen.has(q));
-      return { g: pos[kS], heard, t0: Math.min(sess.now, P[kE].t1 + 0.05) };
-    };
-    const fl = ok;
+    const gEnd = pos[kEnd];
+    /* الأحرف المقطّعة في أول السورة (يس، الم…) قبل أول كلمة مسموعة: النموذج كثيراً لا يكتبها.
+       إن كان قبل الكلمة كلام لم يُفهم فقد قُرئت، فتُحسب مقروءة ويبدأ الموضع منها */
+    const opening = (g, t) => { const s0 = QI.loc[g][0], w0 = g - QI.ay.get(s0 + ':1'); return w0 >= 1 && w0 <= (MUQATTAAT[s0] || 0) && sess.spokeBefore(t, w0) ? w0 : 0; };
     if (gToSess.has(gEnd)) {
       /* آخر ما سُمع داخل المقطع */
       const jE = gToSess.get(gEnd);
       if (jE >= cur - 12 && jE <= cur + 1) return;               // المتتبع على الموضع، أو إعادة لما قُرئ للتو
       let kS = j0; while (kS < kEnd && !(ok[kS] && gToSess.has(pos[kS]))) kS++;
-      const x = from(kS), j = gToSess.get(x.g);
-      sess.jumpTo(j, x.t0, x.heard); sess._fin = false; hold = now + 2500; snapshot(false);
+      const j = gToSess.get(pos[kS]);
+      sess.relocate(j, P[kS].t0, { lead: Math.min(j, opening(pos[kS], P[kS].t0)) }); sess._fin = false; hold = now + 2500; snapshot(false);
     } else {
       /* خارج المقطع: إكمال بعده مباشرة في السورة نفسها يكفيه أربع كلمات، وموضع آخر من المصحف يحتاج دليلاً أقوى */
       const cont = QI.loc[gEnd][0] === sess._meta.s && gLast >= 0 && gEnd > gLast && gEnd - gLast <= 200;
@@ -95,10 +97,11 @@ function maybeLocate() {
       /* مقطع اختارته القارئة من نموذج التسميع (lock) وأتمّته: نتيجته تبقى له، فلا ننتقل عنه إلى موضع آخر */
       if (!cont && sess._meta.lock && tr.ptr >= sess.cHi) return; // (cHi: نهاية المقطع المختار، قبل أي إلحاق)
       let kS = j0; if (cont) while (kS < kEnd && !(ok[kS] && pos[kS] > gLast)) kS++;
-      const x = from(kS), [s2, a, i2] = QI.loc[x.g];
-      const fr = cont ? null : sess.finalReport();
-      locating = { g: x.g, t0: x.t0, heard: x.heard, at: now, cont };
-      /* sum: خلاصة ما قُرئ في المقطع الحالي قبل تركه، لتبقى في التقرير */
+      const g1 = pos[kS], t1 = P[kS].t0, lead = cont ? 0 : opening(g1, t1), [s2, a, i2] = QI.loc[g1 - lead];
+      /* sum: خلاصة ما قُرئ في المقطع الحالي قبل تركه، لتبقى في التقرير (بلا ما سُمع من الموضع الجديد) */
+      /* (ما وافق الموضعين معاً وقبله المتتبع في الموضع القديم يبقى في خلاصته: متشابه انزلقت منه إلى موضع آخر) */
+      const fr = cont ? null : sess.finalReport(sess.before(Math.max(t1, Math.min(P[kEnd].t1, tr.okT || 0) + 0.05)));
+      locating = { g: g1, lead, t0: t1, at: now, cont };
       postMessage({ type: 'locate', sid, s: s2, a, i: i2, n: LL - j0, cont, sum: fr && fr.words ? { words: fr.words, reached: fr.reached, omit: fr.omit, sub: fr.sub, skip: fr.skip, a0: fr.a0, a1: fr.a1 } : null });
     }
     return;
@@ -163,21 +166,29 @@ async function handle(ev) {
     } else if (m.type === 'start') {
       if (!(m.sampleRate > 0)) throw new Error('start needs sampleRate (AudioContext.sampleRate)');
       const words = m.tokens ? buildFromTokens(m.tokens, m.ayahOf) : buildWords(m.ayahs, m.firstAyah == null ? 1 : m.firstAyah);
-      /* انتقال إلى موضع آخر أثناء التسجيل (resume): نكمل بالصوت نفسه من أول الكلمات التي دلّت على الموضع */
-      if (m.resume && !sess) return; // انتهت الجلسة قبل وصول طلب الانتقال: لا شيء نكمله
-      const old = m.resume ? sess : null, loc = m.resume ? locating : null;
-      if (old) while (old.busy) await sleep(20);
-      const keep = old && loc ? old.audioFrom(loc.t0 - 0.3) : null;
+      /* انتقال إلى موضع آخر أثناء التسجيل (resume): الجلسة نفسها تكمل (الصوت وما سُمع كما هما)، ويتبدّل المقطع وموضع المتتبع.
+         ما سُمع من الموضع الجديد قبل الآن يُحسب له كما سُمع */
+      if (m.resume) {
+        if (!sess) return; // انتهت الجلسة قبل وصول طلب الانتقال: لا شيء نكمله
+        while (sess.busy) await sleep(20);
+        const loc = locating, meta = { s: m.s, raws: m.raws, lock: !!m.lock };
+        const j = loc && QI ? gOfWords(words, meta).indexOf(loc.g) : -1;
+        /* بلا موضع محدد (السورة التالية بعد إتمام السورة): من أول المقطع، بعد آخر ما قُرئ */
+        if (j >= 0) sess.relocate(j, loc.t0, { words, free: !!m.free, lead: Math.min(j, loc.lead || 0) });
+        else sess.relocate(0, Math.max(sess.cEnd, sess.tr.okT || 0) + 0.1, { words, free: !!m.free });
+        sid = m.sid || 0; sess._meta = meta; sess._fin = false;
+        mapSession();
+        locating = null; viewP = 0; hold = Date.now() + 2500;
+        wordsMsg(); snapshot(false);
+        return;
+      }
       gen++; clearTimeout(timer);
       sid = m.sid || 0;
       sess = new FollowSession(words, infer, { free: !!m.free }); sess._meta = { s: m.s, raws: m.raws, lock: !!m.lock };
-      if (!(m.resume && rs)) rs = new Resampler(m.sampleRate);
+      rs = new Resampler(m.sampleRate);
       mapSession();
-      if (loc && gToSess && gToSess.has(loc.g)) sess.jumpTo(gToSess.get(loc.g), 0.3, loc.heard); // الصوت المنقول يبدأ قبل الكلمة بـ٠٫٣ث
-      if (keep && keep.length) sess.push(keep);
-      locating = null; viewP = 0; hold = Date.now() + (m.resume ? 2500 : 0);
+      locating = null; viewP = 0; hold = 0;
       wordsMsg();
-      if (m.resume) snapshot(false);
       loop(gen);
     } else if (m.type === 'extend') {
       /* أكملت القراءة بعد نهاية المقطع: نُلحق الآيات التالية بالجلسة نفسها */
@@ -187,9 +198,9 @@ async function handle(ev) {
         const more = buildFromTokens(m.tokens, m.ayahOf).map((x) => ({ ...x, src: x.src + n0, srcs: x.srcs.map((k) => k + n0) }));
         sess._meta.raws = sess._meta.raws.concat(m.raws);
         sess.extend(more); sess._fin = false; mapSession();
-        /* الكلمات التي دلّت على الإكمال قد خرج صوتها من المخزن: تُقبل بما وافق، ونكمل السماع من بعدها */
+        /* الكلمات التي دلّت على الإكمال تُحسب له كما سُمعت */
         const loc = locating;
-        if (loc && loc.cont && gToSess && gToSess.has(loc.g)) sess.jumpTo(gToSess.get(loc.g), loc.t0, loc.heard);
+        if (loc && loc.cont && gToSess && gToSess.has(loc.g)) sess.relocate(gToSess.get(loc.g), loc.t0);
         locating = null; hold = Date.now() + 1500;
         wordsMsg(); snapshot(false);
       }
