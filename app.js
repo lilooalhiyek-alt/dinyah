@@ -1351,9 +1351,9 @@ function renderRecite() {
         ${RDY ? `<button class="rbtn sm" data-act="readyBack" aria-label="رجوع">${ic('<path d="M6 6l12 12M18 6 6 18"/>')}</button>` : ''}
       </div>
       <div class="rf-page">${recitePanel(false)}</div>
-      ${RDY ? '<p class="livenote" id="liveNote">اضغطي الزر الأخضر وابدئي التسميع<br><small style="font-weight:500;opacity:.75">اسحبي الصفحة يميناً أو يساراً لتقليبها</small></p>' : rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
+      ${rc.paused ? `<button class="livenote done-chip" data-act="finishRec"><b>انتهى التسميع</b><span>${rc.type === 0 ? '' : nb(errCount()) + ' ملاحظة · '}راجعي وأرسلي ›</span></button>` : RDY ? '<p class="livenote" id="liveNote">اضغطي الزر الأخضر وابدئي التسميع<br><small style="font-weight:500;opacity:.75">اسحبي الصفحة يميناً أو يساراً لتقليبها</small></p>' : rc.type === 0 ? '' : Follow.on ? '<p class="livenote" id="liveNote">أسمعكِ… ابدئي</p>' : `<p class="livenote" id="follow">${followText()}</p>`}
       <div class="rf-bar">
-        ${RDY ? `<div class="rf-mic idle"><button class="rf-stop" data-act="rec" aria-label="ابدئي التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>ابدئي</span></div>` : `<div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="إنهاء التسميع"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>${rc.paused ? '<em class="pz" aria-hidden="true">❚❚</em>' : '<em class="live" aria-hidden="true"></em>'}</button><span>إنهاء</span></div>`}
+        ${RDY ? `<div class="rf-mic idle"><button class="rf-stop" data-act="rec" aria-label="ابدئي التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>ابدئي</span></div>` : `<div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="${rc.paused ? 'أكملي التسجيل' : 'أوقفي التسجيل'}">${rc.paused ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg><em class="live" aria-hidden="true"></em>'}</button><span>${rc.paused ? 'أكملي' : 'إيقاف'}</span></div>`}
         ${rc.type === 0 ? '<div class="rf-tools"></div>' : `<div class="rf-tools">
           <div class="rt"><button class="rbtn ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}" aria-label="${rc.peek ? 'إخفاء الآيات' : 'إظهار الآيات'}">${ic(EYE)}</button><span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></div>
           <div class="rt"><button class="rbtn" data-act="hint" aria-label="تلميح بكلمة"${RDY ? ' disabled' : ''}>${ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>تلميح</span></div>
@@ -1484,7 +1484,13 @@ async function recToTg(item, b) {
   } catch { /* يبقى على الجهاز */ }
 }
 function setBlob(b) { keepRec(b); if (rc.cut) { rc.cut = false; toast('أوقف الجهاز الميكروفون (مكالمة أو قفل الشاشة). حُفظ ما سجّلتِه.'); } if (rc.url) URL.revokeObjectURL(rc.url); rc.blob = b; rc.url = URL.createObjectURL(b); rc.state = 'review'; rc.err = '';
+  if (rc.reviewNow) { rc.reviewNow = false; rc.fromMushaf = false; history.replaceState(null, '', '#recite'); renderRecite(); return; }
   if (rc.fromMushaf) { rc.fromMushaf = false; S.page = rc.shown || ayahPage(rc.s, Math.max(1, rc.from)); /* تبقى على آخر صفحة وصلت لها */ history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); }
+/* الميكروفون: يُفتح مرة ويُعاد استخدامه، ويُغلق إذا خرجت من التطبيق أو مرت ٤ دقائق بلا تسجيل */
+let micKeep = null, micIdle = 0;
+const micLive = () => !!micKeep && micKeep.getAudioTracks().some((t) => t.readyState === 'live');
+function micRelease() { if (recorder) return; micKeep?.getTracks().forEach((t) => t.stop()); micKeep = null; }
+document.addEventListener('visibilitychange', () => { if (document.hidden && !recorder) micRelease(); });
 async function startRec() {
   rc.err = ''; Fx.unlock(); Fx.click(true); rc.starting = true;
   const note0 = $('#liveNote'); if (note0) { note0.textContent = 'لحظة… يجهَّز الميكروفون'; note0.className = 'livenote gold'; }
@@ -1495,7 +1501,8 @@ async function startRec() {
       <button class="btn block" style="margin-top:12px" data-act="close">حسناً</button>`);
   };
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { fail('هذا المتصفح لا يدعم التسجيل.'); return; }
-  try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { fail('تعذّر تشغيل الميكروفون. تأكدي من السماح للموقع باستخدامه.'); return; }
+  clearTimeout(micIdle);
+  try { recStream = micLive() ? micKeep : await navigator.mediaDevices.getUserMedia({ audio: true }); micKeep = recStream; } catch { fail('تعذّر تشغيل الميكروفون. تأكدي من السماح للموقع باستخدامه.'); return; }
   /* بعض الأجهزة يكون ميكروفونها الافتراضي جهازاً وهمياً (مغيّر صوت ونحوه) لا يلتقط شيئاً: نختار الميكروفون الحقيقي */
   try {
     const fake = (l) => /virtual|voice ?changer|vb-audio|cable|voicemeeter|stereo mix|soundflower|blackhole/i.test(l || '');
@@ -1511,7 +1518,7 @@ async function startRec() {
   recStream.getAudioTracks().forEach((t) => { t.onended = () => { if (rc.state === 'rec' && recorder && !recorder._cancel) { rc.cut = true; stopRec(false); } }; });
   recorder.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
   recorder.onstop = () => {
-    recStream?.getTracks().forEach((t) => t.stop()); recStream = null; clearInterval(recTimer);
+    recStream = null; clearInterval(recTimer); micIdle = setTimeout(micRelease, 4 * 60 * 1000); /* يبقى مفتوحاً قليلاً لتسميع آخر بلا سؤال جديد عن الإذن */
     if (recorder._cancel) { recorder = null; Follow.stop(); return; }
     recorder = null;
     if (!chunks.length) { rc.state = 'idle'; history.replaceState(null, '', '#mushaf'); renderMushaf(); toast('التسجيل فارغ، حاولي مرة أخرى.'); return; }
@@ -2165,18 +2172,21 @@ const ACT = {
     rc.fromMushaf = true;
     /* الزر في صفحة المصحف يبدأ التسجيل مباشرة، والمتابعة تذهب حيث تقرأ، ولا يتوقف إلا بالضغط عليه */
     if (rc.starting || recorder?.state === 'recording') return;
+    const mb = $('[data-act=recPage]'); if (mb) { mb.closest('.rf-mic')?.classList.add('arming'); mb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>'; }
     history.replaceState(null, '', '#recite');
     startRec();
   },
   readyBack: () => { rc.state = 'idle'; if (rc.fromMushaf) { rc.fromMushaf = false; history.replaceState(null, '', '#mushaf'); renderMushaf(); } else renderRecite(); },
-  recStop: () => { if (Date.now() - rc.t0 < 1200) return; /* نقرة مزدوجة غير مقصودة لحظة البدء لا تُنهي التسجيل */ Fx.click(false); stopRec(false); },
+  /* الزر: نقرة توقف التسجيل، ونقرة أخرى تكمله من حيث وقف. والإرسال من «انتهى التسميع» */
+  recStop: () => { if (Date.now() - rc.t0 < 1200 && !rc.paused) return; /* نقرة مزدوجة غير مقصودة لحظة البدء */ Fx.click(!!rc.paused); ACT.pause(); },
+  finishRec: () => { if (!recorder) return; rc.reviewNow = true; stopRec(false); },
   /* إيقاف مؤقت ومتابعة: لا يُحسب وقت التوقف ولا يسمع المستمع شيئاً أثناءه */
   pause: () => {
     if (rc.state !== 'rec' || !recorder) return;
     if (!rc.paused) { try { recorder.pause(); } catch { return; } rc.paused = true; rc.pauseAt = Date.now(); clearInterval(recTimer); }
     else { try { recorder.resume(); } catch { return; } rc.t0 += Date.now() - rc.pauseAt; rc.paused = false; }
     renderRecite();
-    const n = $('#liveNote'); if (n && rc.paused) { n.textContent = 'التسجيل متوقف مؤقتاً. اضغطي «متابعة» حين تكونين مستعدة.'; n.className = 'livenote gold'; }
+    if (!rc.paused) { tick(); try { navigator.wakeLock?.request('screen').then((w) => { rc.wake = w; }).catch(() => {}); } catch { /* */ } }
   },
   hint: () => {
     const ws = rangeWords(rc.s, rc.from, rc.to); if (rc.pos >= ws.length) { toast('أتممتِ المقطع كاملاً'); return; }
