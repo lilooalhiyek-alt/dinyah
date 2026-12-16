@@ -456,3 +456,6 @@ html.dark .rf-mic.idle{color:#7fd6bf}
 .recfs .done-chip b{color:var(--gold);font-size:1.05rem}
 .recfs .done-chip span{color:var(--muted);font-weight:500;font-size:.88rem}
 .rf-mic.arming button{transform:scale(.94);transition:transform .15s}
+/* المصحف: الكلمة المخفية في مكانها (شفافة بخط منقّط) ليبقى ترتيب الأسطر كما هو */
+.mf-page .hw,.basmala .hw{color:transparent;text-decoration:underline dotted var(--hide) 2px;text-underline-offset:.32em;text-decoration-skip-ink:none}
+.mfs.calm .mf-page.fill{padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
