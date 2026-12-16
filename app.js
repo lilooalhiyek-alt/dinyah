@@ -1374,7 +1374,7 @@ function renderRecite() {
       <div class="rf-bar">
         ${RDY ? `<div class="rf-mic idle"><button class="rf-stop" data-act="rec" aria-label="ابدئي التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>ابدئي</span></div>` : `<div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="${rc.paused ? 'أكملي التسجيل' : 'أوقفي التسجيل'}">${rc.paused ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg><em class="live" aria-hidden="true"></em>'}</button><span>${rc.paused ? 'أكملي' : 'إيقاف'}</span></div>`}
         ${rc.type === 0 ? '<div class="rf-tools"></div>' : `<div class="rf-tools">
-          <div class="rt"><button class="rbtn ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}" aria-label="${rc.peek ? 'إخفاء الآيات' : 'إظهار الآيات'}">${ic(EYE)}</button><span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></div>
+          <div class="rt"><button class="rbtn ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}" aria-label="${rc.peek ? 'إخفاء الآيات' : 'إظهار الآيات'}">${ic(EYE)}</button><span>${rc.peek ? (rc.state === 'rec' || rc.paused ? 'من جديد' : 'إخفاء') : 'إظهار'}</span></div>
           <div class="rt"><button class="rbtn forget" data-act="hint" aria-label="نسيتُ: أظهري الكلمة التالية"${RDY ? ' disabled' : ''}>${ic('<path d="M15 6l-6 6 6 6"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>التالية</span></div>
           <div class="rt"><button class="rbtn" data-act="ayahDone" aria-label="كشف بقية الآية"${RDY ? ' disabled' : ''}>${ic('<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>')}</button><span>الآية</span></div>
         </div>`}
@@ -2213,7 +2213,22 @@ const ACT = {
     rc.hints.push({ k: `${rc.s}:${x.a}:${x.i}`, w: x.w, t: Math.round((Date.now() - rc.t0) / 100) / 10 });
     rc.pos++; Follow.hint(); if (rc.vp) { rc.vp = null; Follow.view(0); } refreshPanel();
   },
-  peek: () => { rc.peek = !rc.peek; if (rc.peek) rc.peeks = (rc.peeks || 0) + 1; renderRecite(); },
+  /* العين أثناء التسميع (طلب ليلى): نقرة تُظهر آيات الصفحة كاملة، ونقرة ثانية تمسح التسميع الجاري
+     تلقائياً وتُخفي الآيات وتبدأ تسجيلاً جديداً من الصفحة نفسها */
+  peek: () => {
+    const live = recorder && recorder.state !== 'inactive' && (rc.state === 'rec' || rc.paused);
+    if (rc.peek && live) {
+      if (rc.resetting) return; rc.resetting = true;
+      const pg = rc.shown || S.page || ayahPage(rc.s, Math.max(1, rc.from));
+      rc.peek = false; stopRec(true);
+      let n = 0; const go2 = () => {
+        if (recorder && n++ < 40) return setTimeout(go2, 50);
+        rc.resetting = false; S.page = pg; toast('مُسح التسميع السابق، ابدئي من جديد'); ACT.recPage();
+      };
+      go2(); return;
+    }
+    rc.peek = !rc.peek; if (rc.peek) rc.peeks = (rc.peeks || 0) + 1; renderRecite();
+  },
   ayahDone: () => {
     const ws = rangeWords(rc.s, rc.from, rc.to); if (rc.pos >= ws.length) { toast('أتممتِ المقطع كاملاً'); return; }
     const a = ws[rc.pos].a, p0 = rc.pos; while (rc.pos < ws.length && ws[rc.pos].a === a) rc.pos++;

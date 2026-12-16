@@ -248,7 +248,7 @@ html.dark{
 .mp .hw{color:transparent;text-decoration:underline dotted var(--hide) 2px;text-underline-offset:.32em;text-decoration-skip-ink:none}
 .mp .hw .wm{color:transparent}
 .mp .w.now{color:var(--ok);background:rgba(30,122,70,.13);border-radius:8px;transition:background .2s}
-.mp .w.peek{color:var(--hide);opacity:.7}
+.mp .w.peek{color:var(--ink);opacity:.9}
 .mp.flow{text-align:justify;text-align-last:right;line-height:2.3}
 .mp.flow .ml{display:inline;white-space:normal}
 .mp.flow .ml.mb,.mp.flow .mb{display:block;text-align:center}
