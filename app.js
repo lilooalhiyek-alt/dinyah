@@ -292,7 +292,7 @@ const CATS = {
   forget: ['نسيان أو تجاوز كلمة', 4], sub: ['إبدال كلمة بكلمة', 3], hes: ['تردد وتوقف', 1], mutash: ['خلط بين المتشابهات', 3],
   pron: ['خطأ في نطق كلمة', 2], lahn: ['لحن في الحركات', 3],
   madd: ['المدود', 1], ghunna: ['الغنة والإدغام والإخفاء', 1], tafkhim: ['التفخيم والترقيق', 1],
-  makharij: ['مخارج الحروف وصفاتها', 1], waqf: ['الوقف والابتداء', 1], hint: ['تلميح أثناء التسميع', 1]
+  makharij: ['مخارج الحروف وصفاتها', 1], waqf: ['الوقف والابتداء', 1], hint: ['نسيان (أُظهرت الكلمة التالية)', 1]
 };
 const TYPES = [
   { l: 'تلاوة فقط', sub: 'تقرئين من المصحف', cats: ['pron', 'lahn'], who: 'المعلمة' },
@@ -1188,7 +1188,7 @@ const Follow = {
 };
 function followText() {
   if (rc.type === 0) return '';
-  if (Follow.err) return '<span class="muted">المتابعة التلقائية غير متاحة على هذا الجهاز، فاستعيني بزرّي «أتممتُ الآية» و«تلميح».</span>';
+  if (Follow.err) return '<span class="muted">المتابعة التلقائية غير متاحة على هذا الجهاز، فاستعيني بزرّي «الآية» و«التالية».</span>';
   if (Follow.ready) return '<b style="color:var(--ok)">✓ المتابعة التلقائية جاهزة</b><br><span class="muted">ستظهر الكلمات أمامكِ وحدها كلما قرأتِها.</span>';
   return `<b>جاري تجهيز المتابعة التلقائية… ${AR(Math.round(Follow.p * 100))}٪</b><br><span class="muted">في المرة الأولى فقط: انتظري حتى يكتمل العدّ إلى ١٠٠٪ ثم ابدئي (نحو ٣٥ ميجا، ويُفضَّل الواي فاي). بعدها يعمل فوراً في كل مرة.</span>`;
 }
@@ -1255,7 +1255,7 @@ function onFollow(m) {
   if (note) {
     if (!Follow.lvl && !rc.paused && Date.now() - rc.t0 > 4000) { note.textContent = 'لا يصل أي صوت من الميكروفون. تأكدي أن الميكروفون الصحيح مختار في إعدادات جهازكِ، ثم أعيدي المحاولة.'; note.className = 'livenote bad'; }
     else if (cur && cur[1].length) { note.textContent = `سُمعت «${cur[1][cur[1].length - 1]}» مكان الكلمة الحمراء. أكملي، أو صحّحيها إن أردتِ.`; note.className = 'livenote bad'; }
-    else if (cur && cur[2]) { note.textContent = 'خذي وقتكِ… وإن احتجتِ مساعدة فاضغطي «تلميح».'; note.className = 'livenote gold'; }
+    else if (cur && cur[2]) { note.textContent = 'خذي وقتكِ للتذكّر… وإن نسيتِ فاضغطي «التالية» تظهر الكلمة.'; note.className = 'livenote gold'; }
     else { note.textContent = rc.pos ? 'أسمعكِ… أكملي' : 'أسمعكِ… ابدئي'; note.className = 'livenote'; }
   }
   extendAhead();
@@ -1375,14 +1375,14 @@ function renderRecite() {
         ${RDY ? `<div class="rf-mic idle"><button class="rf-stop" data-act="rec" aria-label="ابدئي التسجيل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg></button><span>ابدئي</span></div>` : `<div class="rf-mic${rc.paused ? ' paused' : ''}"><button class="rf-stop" data-act="recStop" aria-label="${rc.paused ? 'أكملي التسجيل' : 'أوقفي التسجيل'}">${rc.paused ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 12a7 7 0 0 0 14 0M12 19v3"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg><em class="live" aria-hidden="true"></em>'}</button><span>${rc.paused ? 'أكملي' : 'إيقاف'}</span></div>`}
         ${rc.type === 0 ? '<div class="rf-tools"></div>' : `<div class="rf-tools">
           <div class="rt"><button class="rbtn ${rc.peek ? 'on' : ''}" data-act="peek" aria-pressed="${!!rc.peek}" aria-label="${rc.peek ? 'إخفاء الآيات' : 'إظهار الآيات'}">${ic(EYE)}</button><span>${rc.peek ? 'إخفاء' : 'إظهار'}</span></div>
-          <div class="rt"><button class="rbtn" data-act="hint" aria-label="تلميح بكلمة"${RDY ? ' disabled' : ''}>${ic('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>تلميح</span></div>
+          <div class="rt"><button class="rbtn forget" data-act="hint" aria-label="نسيتُ: أظهري الكلمة التالية"${RDY ? ' disabled' : ''}>${ic('<path d="M15 6l-6 6 6 6"/>')}<em id="hintN">${nb(rc.hints.length)}</em></button><span>التالية</span></div>
           <div class="rt"><button class="rbtn" data-act="ayahDone" aria-label="كشف بقية الآية"${RDY ? ' disabled' : ''}>${ic('<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>')}</button><span>الآية</span></div>
         </div>`}
       </div>
     </div>`;
   } else if (rc.state === 'review') {
     recBox = `<h3>اسمعي تسميعك قبل الإرسال</h3><audio controls src="${rc.url}"></audio>
-      ${rc.type === 0 ? '' : `${recitePanel(true)}${autoSummary()}<p class="small muted">${rc.hints.length ? `استخدمتِ ${AR(rc.hints.length)} تلميح (الكلمات الملوّنة بالذهبي)، وستطّلع عليها المعلمة.` : 'لم تستخدمي أي تلميح، أحسنتِ 👏'}</p>`}
+      ${rc.type === 0 ? '' : `${recitePanel(true)}${autoSummary()}<p class="small muted">${rc.hints.length ? `نسيتِ ${AR(rc.hints.length)} كلمة فأظهرتِها (الملوّنة بالبني)، وتُحسب من الدرجة وستطّلع عليها المعلمة.` : 'لم تنسَي أي كلمة، أحسنتِ 👏'}</p>`}
       <h3 style="margin-top:14px">ماذا تريدين أن تفعلي بهذا التسميع؟</h3>
       <div class="stack">
         <button class="btn block" data-act="confirmSend">اعتماده تسميعاً نهائياً وإرساله للمعلمة</button>
@@ -1893,7 +1893,7 @@ function drawGrade(x, ro) {
     ${x.meta?.auto?.skip?.length && !ro ? `<p class="small" style="margin:6px 0">لم يسمع المستمع الآلي ${AR(x.meta.auto.skip.length)} كلمة: انتقلت القارئة عنها إلى موضع آخر من المقطع. ليست محسوبة أخطاء، فراجعيها بالاستماع.</p>` : ''}
     ${x.meta?.auto?.moves?.length ? `<p class="small" style="margin:6px 0">تنقّلت القارئة أثناء التسميع ${x.meta.auto.moves.map(moveText).join('، ثم ')}. التقرير الآلي لآخر موضع، والتسجيل فيه كل ما قرأت.${legsOf(x.meta.auto.moves).length ? ' قبل الانتقال: ' + legsOf(x.meta.auto.moves).join('؛ ') + '.' : ''}</p>` : ''}
     ${x.meta?.source === 'telegram' ? '<p class="small muted">وصل هذا التسميع رسالةً صوتية عبر تيليجرام. إن لم يعمل الصوت هنا (بعض أجهزة الآيفون)، فاستمعي إليه في محادثة البوت.</p>' : ''}
-    ${hints.length ? `<details class="gnote"><summary>طلبت ${AR(hints.length)} تلميح أثناء التسميع</summary><p class="small muted" style="margin:4px 0">اضغطي على الكلمة لسماع المقطع الذي قبلها.</p>
+    ${hints.length ? `<details class="gnote"><summary>نسيت ${AR(hints.length)} كلمة أثناء التسميع (أظهرتها بزر «التالية»)</summary><p class="small muted" style="margin:4px 0">اضغطي على الكلمة لسماع المقطع الذي قبلها.</p>
       <div class="row" style="flex-wrap:wrap;gap:6px">${hints.map((h) => `<button class="btn ghost sm" data-act="seek" data-t="${h.t}"><span class="word">${esc(h.w)}</span> · ${Math.floor(h.t / 60)}:${String(Math.floor(h.t % 60)).padStart(2, '0')}</button>`).join('')}</div></details>` : ''}
     ${ro ? '' : '<p class="small muted" style="margin:10px 0 4px">اضغطي على الكلمة التي فيها خطأ لتظهر ملوّنةً للحافظة.</p>'}
     <div class="ayahbig" style="text-align:right;font-size:calc(var(--q) * .95)">${ayat}</div>
