@@ -1,6 +1,6 @@
 // يشغل نموذج التعرف على التلاوة على جهاز المستخدمة نفسه (بدون سيرفر) ويرسل حالة المتابعة للصفحة.
 import * as ort from './vendor/ort.wasm.bundle.min.mjs';
-import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch, MUQATTAAT } from './follow-core.js?v=15';
+import { FollowSession, Resampler, buildWords, buildFromTokens, QuranIndex, strictMatch, MUQATTAAT } from './follow-core.js?v=16';
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = new URL('./vendor/', import.meta.url).href;
@@ -87,6 +87,7 @@ function maybeLocate() {
       /* آخر ما سُمع داخل المقطع */
       const jE = gToSess.get(gEnd);
       if (jE >= cur - 12 && jE <= cur + 1) return;               // المتتبع على الموضع، أو إعادة لما قُرئ للتو
+      if (jE < cur && tr.replay >= 0 && Math.abs(tr.replay - (jE + 1)) <= 2) return; // المتتبع نفسه يتابع إعادتها لما سبق (يُعاد تقييمه)
       let kS = j0; while (kS < kEnd && !(ok[kS] && gToSess.has(pos[kS]))) kS++;
       const j = gToSess.get(pos[kS]);
       sess.relocate(j, P[kS].t0, { lead: Math.min(j, opening(pos[kS], P[kS].t0)) }); sess._fin = false; hold = now + 2500; snapshot(false);

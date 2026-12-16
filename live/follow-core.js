@@ -265,7 +265,10 @@ export class Tracker {
     this._gapCheck(h.t0);
     /* prev لا تكون موجودة إلا عند إعادة قراءة موضع سبق المرور عليه (رجوع بعيد): التلميح يبقى تلميحاً،
        والخطأ السابق يصير «صُحّح»، وما تُرك بانتقال يُحسب صحيحاً الآن */
-    this._set(i, prev === 'hint' || prev === 'man' ? prev : (m.said.length || prev === 'omit' || prev === 'sub' || prev === 'fixed') ? 'fixed' : 'ok', h.t1);
+    /* إعادة قراءة موضع سبق (طلب ليلى): الإعادة الصحيحة لا تُحسب خطأً، والخطأ الذي وقع قبلها يبقى محسوباً كما هو.
+       وما تُرك بانتقال («لم تُسمع») يُحسب مقروءاً الآن */
+    const keep = prev === 'hint' || prev === 'man' || prev === 'omit' || prev === 'sub' || prev === 'fixed';
+    this._set(i, keep ? prev : prev === 'skip' ? 'ok' : m.said.length ? 'fixed' : 'ok', h.t1);
     this.ptr++; this.replay = -1; this.lastProgress = h.t1; this.started = true; this.okT = h.t1;
     if (this.ptr >= this.N) this.done = true;
   }
@@ -308,7 +311,11 @@ export class Tracker {
       if (!stable) break; // الكلمة لسه تتغير، ننتظر
 
       // 2) تكملة إعادة (رجعت كم كلمة ورا وتعيد)
-      if (this.replay >= 0 && this.replay < this.ptr && wordMatch(h.w, this.E(this.replay))) { this.replay++; this.lastProgress = h.t1; okF(h); continue; }
+      if (this.replay >= 0 && this.replay < this.ptr && wordMatch(h.w, this.E(this.replay))) {
+        const rm = this.marks[this.replay]; // الإعادة لا تغيّر الحكم السابق (الخطأ يبقى خطأً)، إلا «لم تُسمع» فتصير مقروءة
+        if (rm.st === 'skip') rm.st = 'ok';
+        this.replay++; this.lastProgress = h.t1; okF(h); continue;
+      }
 
       // 3) قبل ما نحكم بخطأ: هل الصوت نفسه متوافق مع الكلمة المتوقعة؟
       if (ctx.lp && !h.old && !ahead) {
@@ -351,6 +358,17 @@ export class Tracker {
       let back = -1;
       for (let j = this.ptr - 1; j >= Math.max(0, this.ptr - o.lookback); j--) {
         if (strictMatch(h.w, this.E(j))) { back = j; break; }
+      }
+      /* رجوع أبعد (إعادة آية أو آيتين): كلمتان متتاليتان تطابقان موضعاً سابقاً. قبل وصول الثانية ننتظر قليلاً بدل الحكم بخطأ */
+      if (back < 0 && this.started) {
+        let far = -1, wait = false;
+        for (let j = this.ptr - o.lookback - 1; j >= Math.max(0, this.ptr - 60); j--) {
+          if (!strictMatch(h.w, this.E(j))) continue;
+          if (!next) { wait = true; break; }
+          if (strictMatch(next.w, this.E(j + 1) || '') || wordMatch(next.w, this.E(j + 1) || '')) { far = j; break; }
+        }
+        if (far >= 0) back = far;
+        else if (wait && !ctx.flush && ctx.now - h.t1 < 1.2) break;
       }
       if (back >= 0) {
         this.replay = back + 1; this.lastProgress = h.t1;
