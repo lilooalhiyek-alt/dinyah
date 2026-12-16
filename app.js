@@ -582,7 +582,8 @@ function ayahInner(s, a, mode, open) {
   const words = t.split(' ');
   if (mode === 'first') return esc(words[0]) + ' <span class="dots">…</span>';
   if (mode === 'init') return words.map((w) => esc(initials(w))).join(' ');
-  return `<span class="dots">${'•'.repeat(Math.min(8, Math.max(3, Math.round(words.length / 2))))}</span>`;
+  /* الإخفاء يُبقي النص بمقاسه ومكانه (شفافاً بخط تحته)، فتبقى أسطر الصفحة وأرقام الآيات كما هي في المصحف */
+  return `<span class="hw" aria-hidden="true">${esc(t)}</span>`;
 }
 function mushafPageHTML(pg) {
   const st = S.settings, list = Q.pages[pg], w = myGroup() ? wird() : null;
@@ -638,6 +639,7 @@ function renderMushaf() {
   if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
   closeAyahMenu(); bindLongPress($('#page'));
   bindBook($('#page'), (d) => { const n = S.page + d; return n >= 1 && n <= 604 ? mushafPageHTML(n) : null; }, (d) => turnPage(d, true));
+  if (calm) { fitCalm(); document.fonts?.ready?.then(() => calm && fitCalm()); }
 }
 DRAWER_EXTRA.mushaf = () => { const st = S.settings, hm = st.hideMode || 'hide'; return `<div class="dlabel">خيارات المصحف</div>
   <div class="dlabel" style="font-size:.8rem;margin-top:4px">عند الإخفاء أظهري:</div>
@@ -660,7 +662,22 @@ function openEvalOpts() {
 }
 /* ---------- قراءة بلا أزرار، وقائمة الآية بالضغط المطوّل ---------- */
 let calm = false, amenuK = null, lpFired = 0;
-function toggleCalm(v) { calm = v ?? !calm; $('.mfs')?.classList.toggle('calm', calm); }
+function toggleCalm(v) { calm = v ?? !calm; $('.mfs')?.classList.toggle('calm', calm); fitCalm(); }
+/* عند إخفاء الأزرار تملأ الصفحة الشاشة: يُكبَّر الخط حتى تبلغ الصفحة طول الشاشة دون تمرير */
+function fitCalm() {
+  const pg = $('#page'); if (!pg) return;
+  pg.style.removeProperty('--q'); pg.classList.remove('fit');
+  if (!calm) return;
+  const ay = pg.querySelector('.ayat'); if (!ay) return;
+  const base = parseFloat(getComputedStyle(ay).fontSize); if (!base) return;
+  pg.classList.add('fit');
+  const fits = (q) => { pg.style.setProperty('--q', q + 'px'); return pg.scrollHeight <= pg.clientHeight + 1; };
+  let lo = base * 0.65, hi = base * 1.9;
+  if (fits(hi)) return;
+  for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
+  fits(Math.floor(lo * 10) / 10);
+}
+addEventListener('resize', () => { if (calm) fitCalm(); });
 function closeAyahMenu() { $('#amenu')?.remove(); document.querySelectorAll('.ayah.sel').forEach((x) => x.classList.remove('sel')); amenuK = null; }
 function openAyahMenu(sp) {
   closeAyahMenu();

@@ -115,6 +115,8 @@ html.hc .badge.ok,html.hc .badge.wait{color:#000}
 .anum{display:inline-grid;place-items:center;min-width:1.5em;height:1.5em;margin:0 .15em;border:1.5px solid var(--gold);border-radius:50%;font-family:"IBM Plex Sans Arabic",sans-serif;font-size:.5em;line-height:1;color:var(--gold);vertical-align:middle;cursor:pointer;background:transparent;padding:0 .2em}
 .lines .ayah{display:block;padding:6px 8px;margin-bottom:4px;border-bottom:1px dashed var(--line)}
 .dots{letter-spacing:.2em;color:var(--hide)}
+.ayat .hw,.basmala .hw{color:transparent;text-decoration:underline solid var(--hide) 1px;text-underline-offset:.45em;text-decoration-skip-ink:none}
+.ayat .hw *{color:transparent!important;background:none!important}
 .w{border-radius:6px}
 .w.err{background:rgba(179,38,30,.18);color:var(--bad);text-decoration:underline wavy var(--bad) 1px}
 .w.tap{cursor:pointer}
