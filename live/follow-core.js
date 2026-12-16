@@ -265,10 +265,10 @@ export class Tracker {
     this._gapCheck(h.t0);
     /* prev لا تكون موجودة إلا عند إعادة قراءة موضع سبق المرور عليه (رجوع بعيد): التلميح يبقى تلميحاً،
        والخطأ السابق يصير «صُحّح»، وما تُرك بانتقال يُحسب صحيحاً الآن */
-    /* إعادة قراءة موضع سبق: يُعاد تقييمه بالقراءة الجديدة (طلب ليلى)، فالخطأ السابق يُمحى إذا قُرئت صحيحة الآن */
-    const redo = prev === 'omit' || prev === 'sub' || prev === 'fixed' || prev === 'skip';
-    if (redo) m.said = [];
-    this._set(i, prev === 'hint' || prev === 'man' ? prev : redo ? 'ok' : m.said.length ? 'fixed' : 'ok', h.t1);
+    /* إعادة قراءة موضع سبق (طلب ليلى): الإعادة الصحيحة لا تُحسب خطأً، والخطأ الذي وقع قبلها يبقى محسوباً كما هو.
+       وما تُرك بانتقال («لم تُسمع») يُحسب مقروءاً الآن */
+    const keep = prev === 'hint' || prev === 'man' || prev === 'omit' || prev === 'sub' || prev === 'fixed';
+    this._set(i, keep ? prev : prev === 'skip' ? 'ok' : m.said.length ? 'fixed' : 'ok', h.t1);
     this.ptr++; this.replay = -1; this.lastProgress = h.t1; this.started = true; this.okT = h.t1;
     if (this.ptr >= this.N) this.done = true;
   }
@@ -312,8 +312,8 @@ export class Tracker {
 
       // 2) تكملة إعادة (رجعت كم كلمة ورا وتعيد)
       if (this.replay >= 0 && this.replay < this.ptr && wordMatch(h.w, this.E(this.replay))) {
-        const rm = this.marks[this.replay]; // إعادة التقييم: ما أُعيد صحيحاً لا يبقى خطأً
-        if (rm.st === 'omit' || rm.st === 'sub' || rm.st === 'fixed' || rm.st === 'skip') { rm.st = 'ok'; rm.said = []; }
+        const rm = this.marks[this.replay]; // الإعادة لا تغيّر الحكم السابق (الخطأ يبقى خطأً)، إلا «لم تُسمع» فتصير مقروءة
+        if (rm.st === 'skip') rm.st = 'ok';
         this.replay++; this.lastProgress = h.t1; okF(h); continue;
       }
 
