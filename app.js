@@ -580,9 +580,11 @@ function ayahInner(s, a, mode, open) {
   const t = ayahText(s, a);
   if (mode === 'show' || open) return S.settings.taj && TJ ? colorize(t, anns(s, a)) : esc(t);
   const words = t.split(' ');
-  if (mode === 'first') return esc(words[0]) + ' <span class="dots">…</span>';
+  /* الكلمة المخفية تأخذ مكانها نفسه (نص شفاف بخط منقّط تحته)، فيبقى ترتيب الأسطر والآيات كما في الصفحة الظاهرة */
+  const hw = (w) => `<span class="hw" aria-hidden="true">${esc(w)}</span>`;
+  if (mode === 'first') return esc(words[0]) + ' ' + words.slice(1).map(hw).join(' ');
   if (mode === 'init') return words.map((w) => esc(initials(w))).join(' ');
-  return `<span class="dots">${'•'.repeat(Math.min(8, Math.max(3, Math.round(words.length / 2))))}</span>`;
+  return words.map(hw).join(' ');
 }
 function mushafPageHTML(pg) {
   const st = S.settings, list = Q.pages[pg], w = myGroup() ? wird() : null;
@@ -636,7 +638,7 @@ function renderMushaf() {
   save();
   if (rc.type !== 0) Follow.load();
   if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
-  closeAyahMenu(); bindLongPress($('#page'));
+  closeAyahMenu(); bindLongPress($('#page')); if (calm) { fitCalm(); document.fonts?.ready.then(() => calm && fitCalm()); }
   bindBook($('#page'), (d) => { const n = S.page + d; return n >= 1 && n <= 604 ? mushafPageHTML(n) : null; }, (d) => turnPage(d, true));
 }
 DRAWER_EXTRA.mushaf = () => { const st = S.settings, hm = st.hideMode || 'hide'; return `<div class="dlabel">خيارات المصحف</div>
@@ -660,7 +662,21 @@ function openEvalOpts() {
 }
 /* ---------- قراءة بلا أزرار، وقائمة الآية بالضغط المطوّل ---------- */
 let calm = false, amenuK = null, lpFired = 0;
-function toggleCalm(v) { calm = v ?? !calm; $('.mfs')?.classList.toggle('calm', calm); }
+function toggleCalm(v) { calm = v ?? !calm; $('.mfs')?.classList.toggle('calm', calm); requestAnimationFrame(fitCalm); }
+/* عند إخفاء الأزرار تملأ الصفحة الشاشة: يُكبَّر الخط حتى تقارب الصفحة ارتفاع الشاشة دون تمرير */
+function fitCalm() {
+  const pg = $('#page'); if (!pg) return;
+  pg.style.removeProperty('--q'); pg.classList.remove('fill');
+  if (!calm) return;
+  pg.classList.add('fill');
+  const H = pg.clientHeight, base = parseFloat(getComputedStyle(pg).getPropertyValue('--q')) || 27;
+  const over = (q) => { pg.style.setProperty('--q', q + 'px'); return pg.scrollHeight > H + 1; };
+  if (over(base)) { pg.style.removeProperty('--q'); return; } // الصفحة أطول من الشاشة أصلاً: تبقى كما هي
+  let lo = base, hi = base * 1.8;
+  if (!over(hi)) lo = hi; else for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2; if (over(m)) hi = m; else lo = m; }
+  pg.style.setProperty('--q', Math.floor(lo * 10) / 10 + 'px');
+}
+addEventListener('resize', () => calm && fitCalm());
 function closeAyahMenu() { $('#amenu')?.remove(); document.querySelectorAll('.ayah.sel').forEach((x) => x.classList.remove('sel')); amenuK = null; }
 function openAyahMenu(sp) {
   closeAyahMenu();
