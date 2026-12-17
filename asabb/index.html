@@ -270,6 +270,7 @@ const DEEDS=[
  {id:'istig2',t:'استغفار رفع اليدين',s:'أستغفر الله وأتوب إليه · ١٠٠',k:'count',n:100,i:'drop',body:'أَسْتَغْفِرُ اللهَ وَأَتُوبُ إِلَيْهِ — ثم ارفع يديك: اللّهُمَّ اغْفِرْ لي وَتُبْ عَلَيَّ'},
  {id:'istig3',t:'استغفار ذي الجلال',s:'من جميع الذنوب والآثام · ٧٠',k:'count',n:70,i:'drop',body:'أَسْتَغْفِرُ اللهَ ذَا الْجَلالِ وَالإِكْرامِ مِنْ جَميعِ الذُّنُوبِ وَالآثامِ'},
  {id:'tahlil',t:'التهليل',s:'لا إلهَ إلّا الله · ١٠٠٠',k:'count',n:1000,i:'star',def:1,body:'لا إِلهَ إِلَّا اللهُ'},
+ {id:'tawhid',t:'سورة التوحيد',s:'ختمة الشهر',k:'count',n:10000,month:1,i:'quran',def:1,body:'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ\n﴿قُلْ هُوَ اللَّهُ أَحَدٌ (١) اللَّهُ الصَّمَدُ (٢) لَمْ يَلِدْ وَلَمْ يُولَدْ (٣) وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ (٤)﴾'},
  {id:'ayah',t:'آية اللطف والرزق',s:'﴿اللهُ لطيفٌ بعباده﴾ · ١٢ مرة',k:'count',n:12,i:'quran',def:1,body:'﴿اللَّهُ لَطِيفٌ بِعِبَادِهِ يَرْزُقُ مَنْ يَشَاءُ وَهُوَ الْقَوِيُّ الْعَزِيزُ﴾'},
  {id:'yaman',t:'دعاء «يا مَن أرجوه»',s:'دعاء كل يوم في رجب · اضغط لتقرأه',k:'read',i:'book',def:1,body:DUA_YAMAN},
  {id:'zrajab',t:'الزيارة الرجبية',s:'تُقرأ في كل مشهد من مشاهد الأئمة (ع) في رجب',k:'read',i:'heart',def:1,btn:'زرتُ',body:X.rajabiyya||''},
@@ -314,10 +315,17 @@ const before=today0()<toD(S.start);
 let cur=T,tpl=0;
 const R=n=>S.days[n]||(S.days[n]={});
 const on=()=>DEEDS.filter(d=>S.on[d.id]===undefined?!!d.def:S.on[d.id]);
-const tgt=d=>S.tg[d.id]||d.n;
-const done=(d,r)=>d.k==='count'?(r[d.id]||0)>=tgt(d):d.k==='note'?!!(r[d.id]||'').trim():d.k==='wasl'?(r.wasl||[]).length>0:d.k==='ghayb'?(r.ghayb||[]).length>0:!!r[d.id];
-const drops=n=>{const r=S.days[n]||{};return on().filter(d=>done(d,r)).length};
-const stage=n=>{const k=drops(n),t=on().length;return k===0?0:k>=t?4:k/t>=.6?3:k/t>=.3?2:1};
+// أعمال الشهر (month): مجموع يُوزَّع على الأيام الباقية حتى يوم ٢٩ (قد لا يتم الشهر ٣٠)، وما فات يُعاد توزيعه.
+if(!S.tw0){S.tw0=T;save()}
+const total=d=>S.tg[d.id]||d.n;
+const sumTo=(d,e)=>{let s=0;for(let n=1;n<=e;n++)s+=S.days[n]?.[d.id]||0;return s};
+const tgt=(d,n=cur)=>d.month?Math.max(1,Math.ceil((total(d)-sumTo(d,n-1))/Math.max(1,30-n))):total(d);
+const sub=d=>{if(!d.month)return d.s;const s=sumTo(d,30);return s>=total(d)?`أتممت ${ar(total(d))} مرة، تقبّل الله`:`وِرد اليوم ${ar(tgt(d))} · قرأت ${ar(s)} من ${ar(total(d))}`};
+// أيام ما قبل إضافة عمل الشهر لا تنقص ثمرتها بسببه
+const onAt=n=>on().filter(d=>!d.month||n>=S.tw0||S.days[n]?.[d.id]);
+const done=(d,r,n=cur)=>d.k==='count'?(r[d.id]||0)>=tgt(d,n):d.k==='note'?!!(r[d.id]||'').trim():d.k==='wasl'?(r.wasl||[]).length>0:d.k==='ghayb'?(r.ghayb||[]).length>0:!!r[d.id];
+const drops=n=>{const r=S.days[n]||{};return onAt(n).filter(d=>done(d,r,n)).length};
+const stage=n=>{const k=drops(n),t=onAt(n).length;return k===0?0:k>=t?4:k/t>=.6?3:k/t>=.3?2:1};
 
 function tree(st){
  let g='<ellipse cx="60" cy="110" rx="42" ry="7" fill="currentColor" opacity=".18"/>';
@@ -343,7 +351,7 @@ function special(n){
 }
 
 function renderHero(){
- const k=drops(cur),t=on().length,st=stage(cur);
+ const k=drops(cur),t=onAt(cur).length,st=stage(cur);
  $('#heroTree').innerHTML=tree(st);
  $('#dayLbl').textContent=before?'رجب على الأبواب':`اليوم ${ar(cur)} من رجب`;
  $('#dropLbl').textContent=k?`${ar(k)} ${k<=2?'قطرة':k<=10?'قطرات':'قطرة'} رحمة`:'شجرتك عطشانة';
@@ -367,7 +375,7 @@ function renderToday(){
   if(!ok&&d.k==='read')s='اقرأ';
   if(!ok&&(d.k==='wasl'||d.k==='ghayb'))s='صِل';
   if(!ok&&d.k==='note')s='اكتب';
-  return `<button class="deed ${ok?'done':''}" data-d="${d.id}"><span class="ico">${ico(d.i)}</span><span class="tx"><b>${d.t}</b><span>${d.s}</span></span><span class="st">${s}</span></button>`;
+  return `<button class="deed ${ok?'done':''}" data-d="${d.id}"><span class="ico">${ico(d.i)}</span><span class="tx"><b>${d.t}</b><span>${sub(d)}</span></span><span class="st">${s}</span></button>`;
  }).join('');
  $('#niyIn').value=S.niy[cur+1]||'';$('#niyOk').textContent='';
  const q=QUOTES[(cur-1)%QUOTES.length];
@@ -439,7 +447,7 @@ function renderDuas(){
  <h3 style="font-size:20px;margin-top:22px">الأدعية اليومية</h3>
  ${DEEDS.filter(d=>d.k==='read').map(d=>`<details class="card"><summary style="cursor:pointer;min-height:32px"><b style="font-size:17px">${d.t}</b> ${r[d.id]?'<span style="color:var(--leaf)">✓</span>':''}<br><span class="mute" style="font-size:14px">${d.s}</span></summary><div class="dua" style="margin-top:10px">${para(d.body)}</div><button class="btn" data-rd="${d.id}" style="margin-top:12px">${r[d.id]?'تم اليوم ✓':(d.btn||'قرأته')}</button></details>`).join('')}
  <h3 style="font-size:20px;margin-top:22px">الأذكار بالعدّاد</h3>
- ${DEEDS.filter(d=>d.k==='count').map(d=>`<div class="card"><div class="lbl">${d.t} · ${ar(tgt(d))}</div><div class="dua" style="font-size:19px">${esc(d.body||d.s)}</div><button class="btn ghost" data-ct="${d.id}" style="margin-top:8px">العدّاد · ${ar(r[d.id]||0)}</button></div>`).join('')}
+ ${DEEDS.filter(d=>d.k==='count').map(d=>`<div class="card"><div class="lbl">${d.t} · ${ar(tgt(d))}</div><div class="dua" style="font-size:19px;white-space:pre-line">${esc(d.body||d.s)}</div><button class="btn ghost" data-ct="${d.id}" style="margin-top:8px">العدّاد · ${ar(r[d.id]||0)}</button></div>`).join('')}
  <h3 style="font-size:20px;margin-top:22px">زاد</h3>
  ${QUOTES.map(q=>`<div class="card"><div class="dua" style="font-size:18px">${q[0]}</div><div class="src">${q[1]}</div></div>`).join('')}`;
  $('#duaList').onclick=e=>{const a=e.target.closest('[data-rd]'),c=e.target.closest('[data-ct]');if(a){R(cur)[a.dataset.rd]=true;vib();save();all()}if(c)counter(DEEDS.find(d=>d.id===c.dataset.ct))};
@@ -451,8 +459,9 @@ const close=()=>{sheet.classList.remove('on');all()};
 sheet.onclick=e=>{if(e.target===sheet)close()};
 function counter(d){
  const r=R(cur),n=tgt(d);
- open(`<h3>${d.t}</h3><p class="mute" style="margin:4px 0 0">${d.s} · الهدف ${ar(n)}</p><button class="tap" id="tap"><span><span id="cnt">${ar(r[d.id]||0)}</span><small>اضغط مع كل ذكر</small></span></button><div class="row" style="justify-content:center"><button class="btn ghost" id="minus">تراجع ١</button><button class="btn ghost" id="zero">تصفير</button><button class="btn" id="cls">تم</button></div>`);
- const up=()=>{$('#cnt').textContent=ar(r[d.id]||0);save()};
+ open(`<h3>${d.t}</h3><p class="mute" style="margin:4px 0 0">${d.month?`<span id="mon">${sub(d)}</span><br>لو وزّعته على الصلوات الخمس: ${ar(Math.ceil(n/5))} بعد كل صلاة`:`${d.s} · الهدف ${ar(n)}`}</p><button class="tap" id="tap"><span><span id="cnt">${ar(r[d.id]||0)}</span><small>${d.month?'اضغط مع كل مرة':'اضغط مع كل ذكر'}</small></span></button>${d.month?`<div class="row" style="justify-content:center;margin-bottom:10px">${[10,50,100].map(x=>`<button class="btn" data-add="${x}">+${ar(x)}</button>`).join('')}</div>`:''}<div class="row" style="justify-content:center"><button class="btn ghost" id="minus">تراجع ١</button><button class="btn ghost" id="zero">تصفير</button><button class="btn" id="cls">تم</button></div>`);
+ const up=()=>{$('#cnt').textContent=ar(r[d.id]||0);if(d.month)$('#mon').textContent=sub(d);save()};
+ pane.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{r[d.id]=(r[d.id]||0)+ +b.dataset.add;vib();up()});
  $('#tap').onclick=()=>{r[d.id]=(r[d.id]||0)+1;vib();if(r[d.id]===n)try{navigator.vibrate&&navigator.vibrate([40,60,40])}catch(e){};up()};
  $('#minus').onclick=()=>{r[d.id]=Math.max(0,(r[d.id]||0)-1);up()};
  $('#zero').onclick=()=>{r[d.id]=0;up()};
@@ -478,7 +487,7 @@ $('#gear').onclick=()=>{
  open(`<h3>الإعدادات</h3>
  <div class="tog"><span>أول يوم في رجب</span><input type="date" id="sd" value="${esc(S.start)}" style="width:auto"></div>
  <p class="lbl" style="margin:16px 0 4px">أعمالي في رجب</p>
- ${DEEDS.map(d=>`<label class="tog"><span>${d.t}</span><span class="row">${d.k==='count'?`<input type="number" min="1" data-n="${d.id}" value="${tgt(d)}" aria-label="عدد ${d.t}">`:''}<input type="checkbox" data-o="${d.id}" ${S.on[d.id]!==false?'checked':''}></span></label>`).join('')}
+ ${DEEDS.map(d=>`<label class="tog"><span>${d.t}${d.month?' (مجموع الشهر)':''}</span><span class="row">${d.k==='count'?`<input type="number" min="1" data-n="${d.id}" value="${total(d)}" aria-label="عدد ${d.t}">`:''}<input type="checkbox" data-o="${d.id}" ${on().includes(d)?'checked':''}></span></label>`).join('')}
  <div class="row" style="margin-top:16px"><button class="btn" id="ss">حفظ</button><button class="btn ghost" id="rs">مسح كل البيانات</button></div>
  <p class="mute" style="font-size:13px;margin-top:12px">بياناتك محفوظة على هذا الجهاز فقط.</p>`);
  $('#ss').onclick=()=>{S.start=$('#sd').value||S.start;pane.querySelectorAll('[data-o]').forEach(c=>S.on[c.dataset.o]=c.checked);pane.querySelectorAll('[data-n]').forEach(c=>S.tg[c.dataset.n]=Math.max(1,+c.value||1));save();location.reload()};
