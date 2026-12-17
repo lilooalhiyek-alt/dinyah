@@ -20,9 +20,10 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4eee3,#0c1c1b);--card:light-dark(#fffdf8,#132a28);--ink:light-dark(#13302d,#ecf2ee);--mute:light-dark(#5d716c,#9fb5ae);--line:light-dark(#e3dccd,#24403c);--deep:#0f4a45;--sage:light-dark(#e3efe9,#1b3835);--gold:#e0a93f;--leaf:#5fae94}
+:root{--fs:1;--fh:1}:root[data-fs="2"]{--fs:1.2;--fh:1.1}:root[data-fs="3"]{--fs:1.4;--fh:1.2}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+body{margin:0;background:var(--bg);color:var(--ink);font:calc(16px*var(--fs))/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
 h1,h2,h3{font-family:"Reem Kufi","IBM Plex Sans Arabic",sans-serif;line-height:1.1;margin:0}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
@@ -34,10 +35,21 @@ button{cursor:pointer;border:0;background:none}
 .btn.gold{background:var(--gold);color:#2a1d05}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .mute{color:var(--mute)}
-.lbl{font-size:14px;font-weight:600;color:var(--leaf)}
-input,textarea,select{width:100%;font-size:16px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg)}
+.lbl{font-size:calc(14px*var(--fs));font-weight:600;color:var(--leaf)}
+input,textarea,select{width:100%;font-size:calc(16px*var(--fs));padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--sage);border-radius:18px;padding:5px;margin-top:8px}
+.seg button{min-height:48px;border-radius:14px;font-weight:600;line-height:1.3;padding:4px}
+.seg button[aria-pressed=true]{background:var(--deep);color:#fff}
 </style>
+<script>
+// المظهر: حجم الخط واللون. يُطبَّق قبل رسم الصفحة، ويُحفظ منفصلًا عن سجل الأعمال.
+window.DISP={k:'asabb-display',v:{fs:'1',th:'auto'},
+ apply(){const r=document.documentElement;r.dataset.fs=this.v.fs;if(this.v.th==='auto')delete r.dataset.theme;else r.dataset.theme=this.v.th},
+ set(a,b){this.v[a]=b;this.apply();try{localStorage.setItem(this.k,JSON.stringify(this.v))}catch(e){}}};
+try{Object.assign(DISP.v,JSON.parse(localStorage.getItem(DISP.k)))}catch(e){}
+DISP.apply();
+</script>
 </head>
 <body>
 
@@ -45,20 +57,20 @@ input,textarea,select{width:100%;font-size:16px;padding:12px 14px;border-radius:
 .hero{background:var(--deep);color:#f1f6f2;padding:18px 0 26px;border-radius:0 0 34px 34px;position:relative;overflow:hidden}
 .hero::before{content:"";position:absolute;inset:auto -20% -60% -20%;height:90%;background:radial-gradient(closest-side,rgba(224,169,63,.22),transparent);pointer-events:none}
 .top{display:flex;justify-content:space-between;align-items:center}
-.top h1{font-size:30px}.top h1 small{max-width:30ch}
-.top h1 small{display:block;font:500 14px "IBM Plex Sans Arabic";opacity:.75;margin-top:4px}
-.ic{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;color:#fff}
+.top h1{font-size:calc(30px*var(--fh))}.top h1 small{max-width:30ch}
+.top h1 small{display:block;font:500 calc(14px*var(--fs)) "IBM Plex Sans Arabic";opacity:.75;margin-top:4px}
+.ic{flex:none;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;color:#fff}
 .stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:8px;align-items:center;margin-top:10px;position:relative}
 .tree{color:#cfe6dc;width:100%;max-width:230px;justify-self:center}
 .tree svg{width:100%;height:auto;display:block}
-.day{font-size:15px;color:var(--gold);font-weight:600}
-.big{font:700 40px/1.05 "Reem Kufi",sans-serif;margin:4px 0 10px}
+.day{font-size:calc(15px*var(--fs));color:var(--gold);font-weight:600}
+.big{font:700 calc(40px*var(--fh))/1.05 "Reem Kufi",sans-serif;margin:4px 0 10px}
 .bar{height:12px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#f3cf7a);border-radius:9px;transition:width .5s}
-.msg{font-size:15px;opacity:.85;margin-top:10px}
-.past{margin-top:12px;display:flex;gap:8px;align-items:center;font-size:14px;background:rgba(255,255,255,.1);border-radius:14px;padding:8px 12px}
+.msg{font-size:calc(15px*var(--fs));opacity:.85;margin-top:10px}
+.past{margin-top:12px;display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs));background:rgba(255,255,255,.1);border-radius:14px;padding:8px 12px}
 .past button{color:var(--gold);font-weight:700;min-height:36px}
-.niy{margin-top:14px;background:rgba(255,255,255,.08);border-radius:16px;padding:10px 14px;font-size:15px}
+.niy{margin-top:14px;background:rgba(255,255,255,.08);border-radius:16px;padding:10px 14px;font-size:calc(15px*var(--fs))}
 </style>
 <header class="hero">
  <div class="wrap">
@@ -83,32 +95,32 @@ input,textarea,select{width:100%;font-size:16px;padding:12px 14px;border-radius:
 <style>
 .view{display:none}.view.on{display:block}
 .special{margin-top:14px;border-radius:22px;padding:14px 16px;background:linear-gradient(120deg,#f7e3b5,#efd08a);color:#3a2a08}
-.special b{font-family:"Reem Kufi";font-size:19px;display:block}
+.special b{font-family:"Reem Kufi";font-size:calc(19px*var(--fs));display:block}
 .deed{display:flex;align-items:center;gap:14px;background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:12px 14px;margin-top:10px;width:100%;text-align:start;transition:border-color .2s,background .2s}
 .deed.done{border-color:var(--leaf);background:light-dark(#f0f7f3,#16332f)}
 .deed .ico{flex:none;width:52px;height:52px;border-radius:16px;background:var(--sage);display:grid;place-items:center;color:var(--deep)}
 :root[data-theme=dark] .deed .ico{color:#9fd6c3}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .deed .ico{color:#9fd6c3}}
 .deed .tx{flex:1}
-.deed b{display:block;font-size:17px}
-.deed span{font-size:14px;color:var(--mute)}
-.st{flex:none;width:56px;height:56px;border-radius:50%;border:2.5px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--leaf)}
+.deed b{display:block;font-size:calc(17px*var(--fs))}
+.deed span{font-size:calc(14px*var(--fs));color:var(--mute)}
+.st{flex:none;width:calc(56px*var(--fh));height:calc(56px*var(--fh));border-radius:50%;border:2.5px solid var(--line);display:grid;place-items:center;font-size:calc(12px*var(--fh));font-weight:700;color:var(--leaf)}
 .done .st{background:var(--leaf);border-color:var(--leaf);color:#fff}
 .quote{margin-top:16px;border-inline-start:4px solid var(--gold);padding:4px 14px}
-.quote p{font:700 19px/1.6 "IBM Plex Sans Arabic";margin:4px 0}
+.quote p{font:700 calc(19px*var(--fs))/1.6 "IBM Plex Sans Arabic";margin:4px 0}
 .quote small{color:var(--mute)}
 </style>
 <main class="wrap">
 <section class="view on" id="v-today">
  <div id="special"></div>
- <h2 style="font-size:22px;margin-top:20px">أعمال اليوم</h2>
- <p class="mute" style="margin:4px 0 0;font-size:15px">اختر ما تيسّر لك. القليل الدائم يكفي.</p>
+ <h2 style="font-size:calc(22px*var(--fs));margin-top:20px">أعمال اليوم</h2>
+ <p class="mute" style="margin:4px 0 0;font-size:calc(15px*var(--fs))">اختر ما تيسّر لك. القليل الدائم يكفي.</p>
  <div id="deeds"></div>
  <div class="card">
   <div class="lbl">نيّة الغد</div>
-  <p class="mute" style="margin:4px 0 10px;font-size:14px">قبل النوم: اكتب عملًا واحدًا تنويه لبكرة، وبيستقبلك الصبح.</p>
+  <p class="mute" style="margin:4px 0 10px;font-size:calc(14px*var(--fs))">قبل النوم: اكتب عملًا واحدًا تنويه لبكرة، وبيستقبلك الصبح.</p>
   <textarea id="niyIn" rows="2" placeholder="مثال: أتصل على خالتي وأصوم إن شاء الله"></textarea>
-  <div class="row" style="margin-top:10px"><button class="btn" id="niySave">احفظ النيّة</button><span class="mute" id="niyOk" style="font-size:14px"></span></div>
+  <div class="row" style="margin-top:10px"><button class="btn" id="niySave">احفظ النيّة</button><span class="mute" id="niyOk" style="font-size:calc(14px*var(--fs))"></span></div>
  </div>
  <div class="quote" id="quote"></div>
 </section>
@@ -117,56 +129,56 @@ input,textarea,select{width:100%;font-size:16px;padding:12px 14px;border-radius:
 .garden{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
 .cell{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px 2px 4px;text-align:center;color:var(--leaf);position:relative}
 .cell svg{width:100%;height:auto;display:block}
-.cell em{font-style:normal;font-size:13px;font-weight:700;color:var(--mute)}
+.cell em{font-style:normal;font-size:calc(13px*var(--fh));font-weight:700;color:var(--mute)}
 .cell.today{border:2px solid var(--gold)}
 .cell.fut{opacity:.4}
 .cell .dot{position:absolute;top:6px;inset-inline-start:6px;width:8px;height:8px;border-radius:50%;background:var(--gold)}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px}
-.stat b{font:700 30px/1 "Reem Kufi";color:var(--deep);display:block}
+.stat b{font:700 calc(30px*var(--fh))/1 "Reem Kufi";color:var(--deep);display:block}
 :root[data-theme=dark] .stat b{color:var(--gold)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .stat b{color:var(--gold)}}
-.stat span{font-size:14px;color:var(--mute)}
-.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:10px}
+.stat span{font-size:calc(14px*var(--fs));color:var(--mute)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:calc(13px*var(--fs));color:var(--mute);margin-top:10px}
 </style>
 <section class="view" id="v-garden">
- <h2 style="font-size:26px;margin-top:22px">حديقتي</h2>
+ <h2 style="font-size:calc(26px*var(--fh));margin-top:22px">حديقتي</h2>
  <p class="mute" style="margin:4px 0 0" id="streakLbl"></p>
  <div class="garden" id="garden"></div>
  <div class="legend"><span>بذرة: لا عمل</span><span>نبتة: بداية</span><span>شتلة: ثلث أعمالك</span><span>شجرة: أكثر من النصف</span><span>مثمرة: كل أعمالك</span></div>
- <p class="mute" style="font-size:14px">اضغط أي يوم مضى لتسجّل ما فاتك تسجيله.</p>
- <h3 style="font-size:20px;margin-top:22px">حصاد الشهر</h3>
+ <p class="mute" style="font-size:calc(14px*var(--fs))">اضغط أي يوم مضى لتسجّل ما فاتك تسجيله.</p>
+ <h3 style="font-size:calc(20px*var(--fs));margin-top:22px">حصاد الشهر</h3>
  <div class="stats" id="stats"></div>
- <div class="card"><div class="lbl">يوم رحمة</div><p style="margin:6px 0 0;font-size:15px">إذا فاتك يوم كامل، تُغفر غيبة يوم واحد كل أسبوع وتبقى سلسلتك. المهم ترجع.</p></div>
+ <div class="card"><div class="lbl">يوم رحمة</div><p style="margin:6px 0 0;font-size:calc(15px*var(--fs))">إذا فاتك يوم كامل، تُغفر غيبة يوم واحد كل أسبوع وتبقى سلسلتك. المهم ترجع.</p></div>
 </section>
 
 <style>
 .ringBox{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:12px}
-.pp{width:64px;text-align:center;font-size:12px}
-.pp i{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 4px;border-radius:50%;border:2.5px dashed var(--line);font:700 20px "Reem Kufi";font-style:normal;color:var(--mute)}
+.pp{width:64px;text-align:center;font-size:calc(12px*var(--fs))}
+.pp i{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 4px;border-radius:50%;border:2.5px dashed var(--line);font:700 calc(20px*var(--fs)) "Reem Kufi";font-style:normal;color:var(--mute)}
 .pp.on i{border:2.5px solid var(--leaf);background:var(--leaf);color:#fff}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-top:10px}
-.chip{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);font-size:14px;font-weight:600;background:var(--card)}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);font-size:calc(14px*var(--fs));font-weight:600;background:var(--card)}
 .chip.on{border-color:var(--deep);background:var(--deep);color:#fff}
-.tpl{background:var(--sage);border-radius:16px;padding:12px 14px;margin-top:10px;font-size:15px;white-space:pre-line}
+.tpl{background:var(--sage);border-radius:16px;padding:12px 14px;margin-top:10px;font-size:calc(15px*var(--fs));white-space:pre-line}
 .person{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .person:first-child{border-top:0}
 .person .nm{flex:1}
 .person .nm b{display:block}
-.person .nm span{font-size:13px;color:var(--mute)}
-.sm{min-height:40px;padding:0 12px;border-radius:999px;background:var(--sage);font-size:13px;font-weight:600}
+.person .nm span{font-size:calc(13px*var(--fs));color:var(--mute)}
+.sm{min-height:40px;padding:0 12px;border-radius:999px;background:var(--sage);font-size:calc(13px*var(--fs));font-weight:600}
 .sm.on{background:var(--leaf);color:#fff}
 .x{width:40px;height:40px;border-radius:50%;color:var(--mute)}
 .form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
 .form .full{grid-column:1/-1}
 </style>
 <section class="view" id="v-wasl">
- <h2 style="font-size:26px;margin-top:22px">الوصل</h2>
+ <h2 style="font-size:calc(26px*var(--fh));margin-top:22px">الوصل</h2>
  <p class="mute" style="margin:4px 0 0">رجب شهر الرجوع. ارجع لربك، وارجع لناسك.</p>
 
  <div class="card">
   <div class="lbl">دائرة وصلي هذا الشهر</div>
-  <p class="mute" style="margin:4px 0 0;font-size:14px" id="ringTxt"></p>
+  <p class="mute" style="margin:4px 0 0;font-size:calc(14px*var(--fs))" id="ringTxt"></p>
   <div class="ringBox" id="ring"></div>
  </div>
 
@@ -187,7 +199,7 @@ input,textarea,select{width:100%;font-size:16px;padding:12px 14px;border-radius:
 
  <div class="card">
   <div class="lbl">شارك يومك مع رفقتك</div>
-  <p class="mute" style="margin:4px 0 0;font-size:14px">رسالة قصيرة لقروب العائلة أو الصديقات. الاستمرار أسهل لما يكون جماعي.</p>
+  <p class="mute" style="margin:4px 0 0;font-size:calc(14px*var(--fs))">رسالة قصيرة لقروب العائلة أو الصديقات. الاستمرار أسهل لما يكون جماعي.</p>
   <div class="tpl" id="shareTxt"></div>
   <div class="row" style="margin-top:10px"><a class="btn" id="shareWa" target="_blank" rel="noopener">أرسل بالواتساب</a><button class="btn ghost" id="shareCopy">نسخ</button></div>
   <div class="tpl" id="inviteTxt" style="margin-top:14px"></div>
@@ -196,28 +208,28 @@ input,textarea,select{width:100%;font-size:16px;padding:12px 14px;border-radius:
 </section>
 
 <style>
-.dua{font:500 20px/2.1 "IBM Plex Sans Arabic";text-align:justify}
-.src{font-size:13px;color:var(--mute);margin-top:8px}
+.dua{font:500 calc(20px*var(--fs))/2.1 "IBM Plex Sans Arabic";text-align:justify}
+.src{font-size:calc(13px*var(--fs));color:var(--mute);margin-top:8px}
 </style>
 <section class="view" id="v-duas">
- <h2 style="font-size:26px;margin-top:22px">الأدعية والأذكار</h2>
+ <h2 style="font-size:calc(26px*var(--fh));margin-top:22px">الأدعية والأذكار</h2>
  <div id="duaList"></div>
 </section>
 </main>
 
 <style>
 nav.tabs{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
-nav.tabs button{min-height:56px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;font-weight:600;color:var(--mute);border-radius:16px}
+nav.tabs button{min-height:56px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:calc(12px*var(--fh));font-weight:600;color:var(--mute);border-radius:16px}
 nav.tabs button.on{color:var(--deep);background:var(--sage)}
 :root[data-theme=dark] nav.tabs button.on{color:#9fd6c3}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) nav.tabs button.on{color:#9fd6c3}}
 .sheet{position:fixed;inset:0;background:rgba(5,20,18,.55);display:none;align-items:flex-end;z-index:10}
 .sheet.on{display:flex}
 .pane{background:var(--card);width:100%;max-width:640px;margin:0 auto;border-radius:28px 28px 0 0;padding:20px 18px calc(24px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
-.pane h3{font-size:22px}
-.tap{width:220px;height:220px;border-radius:50%;margin:20px auto;display:grid;place-items:center;background:var(--deep);color:#fff;font:700 54px/1 "Reem Kufi";box-shadow:0 0 0 10px var(--sage);user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .08s}
+.pane h3{font-size:calc(22px*var(--fs))}
+.tap{width:220px;height:220px;border-radius:50%;margin:20px auto;display:grid;place-items:center;background:var(--deep);color:#fff;font:700 calc(54px*var(--fh))/1 "Reem Kufi";box-shadow:0 0 0 10px var(--sage);user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .08s}
 .tap:active{transform:scale(.96)}
-.tap small{display:block;font:500 15px "IBM Plex Sans Arabic";opacity:.8;margin-top:6px}
+.tap small{display:block;font:500 calc(15px*var(--fs)) "IBM Plex Sans Arabic";opacity:.8;margin-top:6px}
 .tog{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .tog input[type=checkbox]{width:24px;height:24px;accent-color:var(--deep)}
 .tog input[type=number]{width:90px}
@@ -367,7 +379,7 @@ function renderToday(){
  let fd=0;for(let n=1;n<=30;n++)if(S.days[n]?.fast)fd++;
  const fi=Math.min(29,Math.max(0,fd-1));
  $('#special').innerHTML=(sp?`<div class="special"><b>${esc(sp[0])}</b>${esc(sp[1])}${sp[2]?`<div style="margin-top:10px"><button class="btn" data-sp="${sp[2]}" style="background:#3a2a08">الأعمال بالتفصيل</button></div>`:''}</div>`:'')
- +`<div class="card" style="background:var(--sage);border:0"><div class="lbl">${fd?`صُمتَ ${ar(fd)} ${fd===1?'يومًا':fd<=10?'أيام':'يومًا'} من رجب`:'بشارة الصائم في رجب'}</div><p style="margin:6px 0 0;font-weight:600">«${FAST[fi]}»</p><p class="src" style="margin-top:4px">عن النبي (ص) وأهل بيته (ع) · إقبال الأعمال، ثواب الأعمال</p>${fd>0&&fd<30?`<p class="mute" style="margin:6px 0 0;font-size:14px">صومك القادم: «${FAST[Math.min(29,fd)]}»</p>`:''}</div>`;
+ +`<div class="card" style="background:var(--sage);border:0"><div class="lbl">${fd?`صُمتَ ${ar(fd)} ${fd===1?'يومًا':fd<=10?'أيام':'يومًا'} من رجب`:'بشارة الصائم في رجب'}</div><p style="margin:6px 0 0;font-weight:600">«${FAST[fi]}»</p><p class="src" style="margin-top:4px">عن النبي (ص) وأهل بيته (ع) · إقبال الأعمال، ثواب الأعمال</p>${fd>0&&fd<30?`<p class="mute" style="margin:6px 0 0;font-size:calc(14px*var(--fs))">صومك القادم: «${FAST[Math.min(29,fd)]}»</p>`:''}</div>`;
  const r=R(cur);
  $('#deeds').innerHTML=on().map(d=>{
   const ok=done(d,r);let s=ok?'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':'';
@@ -413,16 +425,16 @@ function renderWasl(){
  const sug=[...P].sort((a,b)=>lastC(a.id)-lastC(b.id))[0];
  const msg=TPL[tpl][1];
  $('#todayWasl').innerHTML=`<div class="lbl">وصل اليوم</div>
- ${sug?`<h3 style="font-size:24px;margin-top:6px">${esc(sug.name)}</h3><p class="mute" style="margin:2px 0 0;font-size:14px">${esc(sug.rel||'')} ${lastC(sug.id)?'· آخر وصل يوم '+ar(lastC(sug.id)):'· ما وصلته هذا الشهر بعد'}</p>`:'<p class="mute" style="margin:6px 0 0">أضف أول شخص من القائمة تحت.</p>'}
+ ${sug?`<h3 style="font-size:calc(24px*var(--fs));margin-top:6px">${esc(sug.name)}</h3><p class="mute" style="margin:2px 0 0;font-size:calc(14px*var(--fs))">${esc(sug.rel||'')} ${lastC(sug.id)?'· آخر وصل يوم '+ar(lastC(sug.id)):'· ما وصلته هذا الشهر بعد'}</p>`:'<p class="mute" style="margin:6px 0 0">أضف أول شخص من القائمة تحت.</p>'}
  <div class="chips">${TPL.map((x,i)=>`<button class="chip ${i===tpl?'on':''}" data-t="${i}">${x[0]}</button>`).join('')}</div>
  <div class="tpl">${esc(msg)}</div>
  <div class="row" style="margin-top:10px">${sug?`<a class="btn" target="_blank" rel="noopener" href="${esc(wa(sug.phone,msg))}">أرسل لـ${esc(sug.name)}</a><button class="btn ghost" data-w="${sug.id}">${(r.wasl||[]).includes(sug.id)?'تم الوصل ✓':'اتصلت / وصلته'}</button>`:`<a class="btn" target="_blank" rel="noopener" href="${esc(wa('',msg))}">اختر من الواتساب</a>`}</div>`;
  const gp=P.length?P[(cur-1)%P.length]:null,gd=gp&&(r.ghayb||[]).includes(gp.id);
  $('#ghaybCard').innerHTML=`<div class="lbl">دعاء بظهر الغيب</div>
- ${gp?`<p style="margin:6px 0 0">اسم اليوم: <b style="font-size:20px">${esc(gp.name)}</b></p><div class="tpl">اللهم اقضِ حاجته، واشرح صدره، واكتب له في رجب خير ما قسمتَ لعبادك الصالحين، واصرف عنه كل سوء.</div>
+ ${gp?`<p style="margin:6px 0 0">اسم اليوم: <b style="font-size:calc(20px*var(--fs))">${esc(gp.name)}</b></p><div class="tpl">اللهم اقضِ حاجته، واشرح صدره، واكتب له في رجب خير ما قسمتَ لعبادك الصالحين، واصرف عنه كل سوء.</div>
  <div class="row" style="margin-top:10px"><button class="btn ${gd?'ghost':''}" data-g="${gp.id}">${gd?'دعوت ✓':'دعوت له'}</button>${gd?`<a class="btn ghost" target="_blank" rel="noopener" href="${esc(wa(gp.phone,TPL[3][1]))}">فرّحه برسالة (اختياري)</a>`:''}</div>`:'<p class="mute" style="margin:6px 0 0">كل يوم يطلع لك اسم من قائمتك تدعو له وهو لا يدري.</p>'}
  <p class="src">«دعاء المرء لأخيه بظهر الغيب يُدِرّ الرزق، ويدفع المكروه» · الإمام الباقر (ع)</p>`;
- $('#people').innerHTML=P.length?P.map(p=>{const w=(r.wasl||[]).includes(p.id),g=(r.ghayb||[]).includes(p.id);return `<div class="person"><div class="nm"><b>${esc(p.name)}</b><span>${esc(p.rel||'')}${lastC(p.id)?' · آخر وصل يوم '+ar(lastC(p.id)):''}</span></div><button class="sm ${w?'on':''}" data-w="${p.id}">وصلته</button><button class="sm ${g?'on':''}" data-g="${p.id}">دعوت</button><button class="x" data-x="${p.id}" aria-label="حذف">✕</button></div>`}).join(''):'<p class="mute" style="margin:6px 0 0;font-size:14px">أمثلة: أمي، خالتي، صديقة الطفولة، جارة قديمة.</p>';
+ $('#people').innerHTML=P.length?P.map(p=>{const w=(r.wasl||[]).includes(p.id),g=(r.ghayb||[]).includes(p.id);return `<div class="person"><div class="nm"><b>${esc(p.name)}</b><span>${esc(p.rel||'')}${lastC(p.id)?' · آخر وصل يوم '+ar(lastC(p.id)):''}</span></div><button class="sm ${w?'on':''}" data-w="${p.id}">وصلته</button><button class="sm ${g?'on':''}" data-g="${p.id}">دعوت</button><button class="x" data-x="${p.id}" aria-label="حذف">✕</button></div>`}).join(''):'<p class="mute" style="margin:6px 0 0;font-size:calc(14px*var(--fs))">أمثلة: أمي، خالتي، صديقة الطفولة، جارة قديمة.</p>';
  const k=drops(T),s=streak();
  const sh=`الأصبّ · رجب · اليوم ${ar(T)}\n🌿 سقيت شجرتي بـ${ar(k)} من ${ar(on().length)} أعمال\n🔗 سلسلة الاستمرار: ${ar(s)} يوم\n«أحبّ الأعمال إلى الله ما داوم عليه العبد وإن قلّ»\nمين معي بكرة؟`;
  $('#shareTxt').textContent=sh;$('#shareWa').href=wa('',sh);
@@ -444,12 +456,12 @@ $('#addP').onsubmit=e=>{e.preventDefault();const n=$('#pName').value.trim();if(!
 function renderDuas(){
  const r=R(cur);
  $('#duaList').innerHTML=`<div class="card" style="background:var(--deep);color:#fff;border:0"><div class="lbl" style="color:var(--gold)">المناسبات</div><div class="row" style="margin-top:10px">${Object.entries(SPEC).map(([k,s])=>`<button class="btn gold" data-sp="${k}">${s.t.replace('أعمال ','')}</button>`).join('')}</div></div>
- <h3 style="font-size:20px;margin-top:22px">الأدعية اليومية</h3>
- ${DEEDS.filter(d=>d.k==='read').map(d=>`<details class="card"><summary style="cursor:pointer;min-height:32px"><b style="font-size:17px">${d.t}</b> ${r[d.id]?'<span style="color:var(--leaf)">✓</span>':''}<br><span class="mute" style="font-size:14px">${d.s}</span></summary><div class="dua" style="margin-top:10px">${para(d.body)}</div><button class="btn" data-rd="${d.id}" style="margin-top:12px">${r[d.id]?'تم اليوم ✓':(d.btn||'قرأته')}</button></details>`).join('')}
- <h3 style="font-size:20px;margin-top:22px">الأذكار بالعدّاد</h3>
- ${DEEDS.filter(d=>d.k==='count').map(d=>`<div class="card"><div class="lbl">${d.t} · ${ar(tgt(d))}</div><div class="dua" style="font-size:19px;white-space:pre-line">${esc(d.body||d.s)}</div><button class="btn ghost" data-ct="${d.id}" style="margin-top:8px">العدّاد · ${ar(r[d.id]||0)}</button></div>`).join('')}
- <h3 style="font-size:20px;margin-top:22px">زاد</h3>
- ${QUOTES.map(q=>`<div class="card"><div class="dua" style="font-size:18px">${q[0]}</div><div class="src">${q[1]}</div></div>`).join('')}`;
+ <h3 style="font-size:calc(20px*var(--fs));margin-top:22px">الأدعية اليومية</h3>
+ ${DEEDS.filter(d=>d.k==='read').map(d=>`<details class="card"><summary style="cursor:pointer;min-height:32px"><b style="font-size:calc(17px*var(--fs))">${d.t}</b> ${r[d.id]?'<span style="color:var(--leaf)">✓</span>':''}<br><span class="mute" style="font-size:calc(14px*var(--fs))">${d.s}</span></summary><div class="dua" style="margin-top:10px">${para(d.body)}</div><button class="btn" data-rd="${d.id}" style="margin-top:12px">${r[d.id]?'تم اليوم ✓':(d.btn||'قرأته')}</button></details>`).join('')}
+ <h3 style="font-size:calc(20px*var(--fs));margin-top:22px">الأذكار بالعدّاد</h3>
+ ${DEEDS.filter(d=>d.k==='count').map(d=>`<div class="card"><div class="lbl">${d.t} · ${ar(tgt(d))}</div><div class="dua" style="font-size:calc(19px*var(--fs));white-space:pre-line">${esc(d.body||d.s)}</div><button class="btn ghost" data-ct="${d.id}" style="margin-top:8px">العدّاد · ${ar(r[d.id]||0)}</button></div>`).join('')}
+ <h3 style="font-size:calc(20px*var(--fs));margin-top:22px">زاد</h3>
+ ${QUOTES.map(q=>`<div class="card"><div class="dua" style="font-size:calc(18px*var(--fs))">${q[0]}</div><div class="src">${q[1]}</div></div>`).join('')}`;
  $('#duaList').onclick=e=>{const a=e.target.closest('[data-rd]'),c=e.target.closest('[data-ct]');if(a){R(cur)[a.dataset.rd]=true;vib();save();all()}if(c)counter(DEEDS.find(d=>d.id===c.dataset.ct))};
 }
 
@@ -474,7 +486,7 @@ function readSheet(d){
 }
 function specSheet(k){
  const s=SPEC[k];
- open(`<h3>${s.t}</h3><div style="margin-top:10px;font-size:17px;line-height:1.9">${para(s.b)}</div>${(s.more||[]).filter(m=>m[1]).map(m=>`<details class="card" style="padding:12px 14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${esc(m[0])}</summary><div class="dua" style="font-size:18px">${para(m[1])}</div></details>`).join('')}<p class="src">المصدر: ${s.src}</p><button class="btn ghost" id="cls" style="margin-top:10px">إغلاق</button>`);
+ open(`<h3>${s.t}</h3><div style="margin-top:10px;font-size:calc(17px*var(--fs));line-height:1.9">${para(s.b)}</div>${(s.more||[]).filter(m=>m[1]).map(m=>`<details class="card" style="padding:12px 14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${esc(m[0])}</summary><div class="dua" style="font-size:calc(18px*var(--fs))">${para(m[1])}</div></details>`).join('')}<p class="src">المصدر: ${s.src}</p><button class="btn ghost" id="cls" style="margin-top:10px">إغلاق</button>`);
  $('#cls').onclick=close;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(b)specSheet(b.dataset.sp)});
@@ -484,12 +496,17 @@ function note(d){
  $('#ns').onclick=()=>{r[d.id]=$('#nt').value;save();close()};$('#cls').onclick=close;
 }
 $('#gear').onclick=()=>{
+ const seg=(a,o)=>`<div class="seg" data-seg="${a}">${o.map(([x,t,z])=>`<button type="button" data-val="${x}" aria-pressed="${DISP.v[a]===x}"${z?` style="font-size:${z}px"`:''}>${t}</button>`).join('')}</div>`;
  open(`<h3>الإعدادات</h3>
+ <p class="lbl" style="margin:14px 0 0">حجم الخط</p>${seg('fs',[['1','عادي',15],['2','كبير',18],['3','كبير جدًا',21]])}
+ <p class="lbl" style="margin:14px 0 0">ألوان التطبيق</p>${seg('th',[['light','فاتح'],['dark','داكن'],['auto','حسب الجهاز']])}
+ <p class="mute" style="font-size:calc(13px*var(--fs));margin:8px 0 14px">يتغيّر المظهر فورًا ويُحفظ تلقائيًا.</p>
  <div class="tog"><span>أول يوم في رجب</span><input type="date" id="sd" value="${esc(S.start)}" style="width:auto"></div>
  <p class="lbl" style="margin:16px 0 4px">أعمالي في رجب</p>
  ${DEEDS.map(d=>`<label class="tog"><span>${d.t}${d.month?' (مجموع الشهر)':''}</span><span class="row">${d.k==='count'?`<input type="number" min="1" data-n="${d.id}" value="${total(d)}" aria-label="عدد ${d.t}">`:''}<input type="checkbox" data-o="${d.id}" ${on().includes(d)?'checked':''}></span></label>`).join('')}
  <div class="row" style="margin-top:16px"><button class="btn" id="ss">حفظ</button><button class="btn ghost" id="rs">مسح كل البيانات</button></div>
- <p class="mute" style="font-size:13px;margin-top:12px">بياناتك محفوظة على هذا الجهاز فقط.</p>`);
+ <p class="mute" style="font-size:calc(13px*var(--fs));margin-top:12px">بياناتك محفوظة على هذا الجهاز فقط.</p>`);
+ pane.querySelectorAll('[data-seg] button').forEach(b=>b.onclick=()=>{DISP.set(b.parentNode.dataset.seg,b.dataset.val);b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
  $('#ss').onclick=()=>{S.start=$('#sd').value||S.start;pane.querySelectorAll('[data-o]').forEach(c=>S.on[c.dataset.o]=c.checked);pane.querySelectorAll('[data-n]').forEach(c=>S.tg[c.dataset.n]=Math.max(1,+c.value||1));save();location.reload()};
  $('#rs').onclick=e=>{if(e.target.dataset.c){try{localStorage.removeItem(KEY)}catch(x){}location.reload()}else{e.target.dataset.c=1;e.target.textContent='اضغط مرة ثانية للتأكيد'}};
 };
