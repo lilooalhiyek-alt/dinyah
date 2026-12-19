@@ -22,7 +22,10 @@
 :root{color-scheme:light dark;--bg:light-dark(#f4eee3,#0c1c1b);--card:light-dark(#fffdf8,#132a28);--ink:light-dark(#13302d,#ecf2ee);--mute:light-dark(#5d716c,#9fb5ae);--line:light-dark(#e3dccd,#24403c);--deep:#0f4a45;--sage:light-dark(#e3efe9,#1b3835);--gold:#e0a93f;--leaf:#5fae94}
 :root{--fs:1;--fh:1}:root[data-fs="2"]{--fs:1.2;--fh:1.1}:root[data-fs="3"]{--fs:1.4;--fh:1.2}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0;touch-action:manipulation}
+/* زر العدّاد: بلا تكبير حتى لو نُقر بإبهامين معًا */
+#tap,#tap *{touch-action:pan-x pan-y}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:calc(16px*var(--fs))/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
 h1,h2,h3{font-family:"Reem Kufi","IBM Plex Sans Arabic",sans-serif;line-height:1.1;margin:0}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -49,6 +52,8 @@ window.DISP={k:'asabb-display',v:{fs:'1',th:'auto'},
  set(a,b){this.v[a]=b;this.apply();try{localStorage.setItem(this.k,JSON.stringify(this.v))}catch(e){}}};
 try{Object.assign(DISP.v,JSON.parse(localStorage.getItem(DISP.k)))}catch(e){}
 DISP.apply();
+// لا تكبير بالنقر السريع (دبل كليك). التكبير بالإصبعين فقط.
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
 </script>
 </head>
 <body>
