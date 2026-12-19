@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>وصفة من النهج</title>
 <meta name="claude:search" content="وصفة من النهج: عيادة قلوب عربية للجوال من نهج البلاغة. يختار الزائر موضع الوجع من نجمة ثمانية (القلب، اللسان، الأذن، العين، اليد، الرأس، الكتف، القدم) ثم جملة تشبه حاله، فتظهر ثلاث قوارير زجاجية ملوّنة، كل قارورة حكمة من حِكَم أمير المؤمنين بنصّها ورقمها، ويختار منها وصفته فتظهر بطاقة وصفة للتصوير والمشاركة. فيه رفّ يجمع القوارير المفتوحة من ٤٨٠ حكمة. واجهة ليلية بأخضر داكن وذهبي وورق فاتح.">
 <meta name="theme-color" content="#0b1a19">
@@ -184,6 +184,9 @@ button{cursor:pointer;border:0;background:none;touch-action:manipulation;-webkit
 .pick:hover .vial{transform:translateY(-4px)}
 .pick span{font-size:calc(13.5px*var(--fs));color:var(--mist);font-weight:600}
 .pick.open .vial{filter:drop-shadow(0 0 16px var(--c)) drop-shadow(0 12px 16px rgba(0,0,0,.5))}
+.pick:not(.open) .vial{animation:nudge 6s ease-in-out infinite;transform-origin:50% 90%}
+.pick:nth-child(2):not(.open) .vial{animation-delay:2s}.pick:nth-child(3):not(.open) .vial{animation-delay:4s}
+@keyframes nudge{0%,88%,100%{transform:rotate(0)}91%{transform:rotate(-5deg)}94%{transform:rotate(4deg)}97%{transform:rotate(-2deg)}}
 .pick.open span{color:var(--glow)}
 .pick[aria-pressed="true"]{background:rgba(243,220,168,.08)}
 .ledge{height:10px;border-radius:6px;background:linear-gradient(180deg,#3a2a17,#24180c);box-shadow:0 8px 16px -8px #000;max-width:400px;margin:0 auto}
@@ -481,8 +484,9 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){if(
 $('shareBtn').addEventListener('click',function(){
   if(!RX)return;var h=H[RX.n],ct=cardText(h);
   var text='وصفة من النهج'+(S.to?' إلى '+S.to:'')+'\n\n«'+ct.t+(ct.cut?' …':'')+'»\nنهج البلاغة، الحكمة '+ar(RX.n);
-  if(navigator.share){navigator.share({title:'وصفة من النهج',text:text,url:URL_}).catch(function(){})}
-  else{var full=text+'\n\n'+URL_;(navigator.clipboard?navigator.clipboard.writeText(full):Promise.reject()).then(function(){toast('نُسخت الوصفة، وتُلصق حيث تشاء')},function(){toast('صوّر البطاقة وشاركها')})}
+  var full=text+'\n\n'+URL_;
+  function copy(){(navigator.clipboard?navigator.clipboard.writeText(full):Promise.reject()).then(function(){toast('نُسخت الوصفة، وتُلصق حيث تشاء')},function(){toast('صوّر البطاقة وشاركها')})}
+  if(navigator.share){navigator.share({title:'وصفة من النهج',text:text,url:URL_}).catch(function(e){if(!e||e.name!=='AbortError')copy()})}else copy();
 });
 
 /* الرف */
