@@ -227,7 +227,7 @@ button{cursor:pointer;border:0;background:none;touch-action:manipulation;-webkit
 .rx-to{font:600 1em/1.4 var(--body);color:#56695f;overflow-wrap:anywhere}
 .rx-to b{color:var(--ink)}
 .rx-q{font-family:var(--quote);font-size:1.62em;line-height:1.85;color:#0c3a36;text-wrap:balance}
-.rx-q.m{font-size:1.38em}.rx-q.l{font-size:1.18em;line-height:1.8}
+.rx-q.s{font-size:1.95em;line-height:1.8}.rx-q.m{font-size:1.38em}.rx-q.l{font-size:1.18em;line-height:1.8}
 .rx-src{font:600 .9em/1.4 var(--body);color:var(--deep)}
 .rx-src small{display:block;font-weight:500;color:#7a6a45;font-size:.85em;margin-top:.2em}
 .rx-use{font-size:.8em;color:#56695f;border-top:1px dashed #cdbf9f;padding-top:.5em;width:100%}
@@ -466,7 +466,7 @@ function openRx(rec,from){
   $('rxVial').innerHTML=vialSVG(c);
   $('rxStamp').textContent=rec.m?MO[rec.m].name:'النهج';
   var ct=cardText(h),q=$('rxQ');q.textContent='«'+ct.t+(ct.cut?' …':'')+'»';
-  q.className='rx-q'+(ct.t.length>300?' l':ct.t.length>170?' m':'');
+  q.className='rx-q'+(ct.t.length>300?' l':ct.t.length>170?' m':ct.t.length<95?' s':'');
   $('rxSrc').innerHTML='';$('rxSrc').appendChild(document.createTextNode('نهج البلاغة، الحكمة '+ar(rec.n)));if(ct.cut)$('rxSrc').appendChild(el('small','','مقتطف من الحكمة'));
   var f=$('rxFoot');f.textContent='';f.appendChild(el('span','',stamp(rec.ts)));f.appendChild(el('span','','lilooalhiyek-alt.github.io/dinyah/wasfa'));
   $('toIn').value=S.to||'';setTo();
