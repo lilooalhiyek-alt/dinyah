@@ -130,6 +130,7 @@ const Remote = {
     const [p] = await this.q(`dn_profiles?id=eq.${this.uid}&select=*`);
     if (!p) { S.profile = null; save(); return; }
     S.profile = { id: p.id, name: p.name, role: p.role, gid: p.group_id };
+    if (p.role === 'teacher' && p.group_id) { const [gt] = await this.q(`dn_group_teachers?user_id=eq.${p.id}&group_id=eq.${p.group_id}&select=subject`).catch(() => []); if (gt) S.profile.subj = gt.subject; }
     S.groups = {};
     const names = { [p.id]: p.name };
     if (p.group_id) {
@@ -334,7 +335,7 @@ function applyLook() {
 /* ---------- الحلقة والورد ---------- */
 const me = () => S.profile;
 const myGroup = () => (me()?.gid ? S.groups[me().gid] : null);
-const isTeacher = () => me()?.role === 'teacher';
+const isTeacher = () => me()?.role === 'teacher' && !me()?.subj; // المعلمة الأساسية (معلمة المادة لها subj)
 const wird = () => myGroup()?.wird || { s: 1, from: 1, to: 7 };
 const newCode = () => { let c; do { c = String(1000 + Math.floor(Math.random() * 9000)); } while (Object.values(S.groups).some((g) => g.code === c)); return c; };
 function streak() {
@@ -367,6 +368,7 @@ function route() {
   if (!ROUTES[r]) r = 'mushaf';
   $$('#tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === r));
   stopRec(true);
+  if (r !== 'lesson' && typeof stopLesson === 'function') { stopLesson(); }
   ROUTES[r]();
   if (Remote.on && (r === 'home' || r === 'halaqa') && Date.now() - Remote.lastPull > 15000) {
     Remote.pull().then(() => { if ((location.hash || '#mushaf').slice(1) === r && $('#sheet').hidden) ROUTES[r](); }).catch(() => {});
@@ -407,6 +409,7 @@ function drawerHTML() {
     ${DRAWER_EXTRA[r] ? `<div class="dsec">${DRAWER_EXTRA[r]()}</div>` : ''}
     <nav class="dsec">
       ${link('mushaf', 'mushaf', 'المصحف')}${link('home', 'home', 'معلوماتي')}${link('recs', 'recite', 'تسجيلاتي')}${link('halaqa', 'halaqa', t ? 'الحلقة والتقييم' : 'حلقتي')}
+      ${g ? link('lessons', 'list', 'دروس الحلقة') : ''}
       ${g ? link('comps', 'comps', 'المنافسات') : ''}
       ${t && g ? link('reports', 'reports', 'تقارير الحافظات') + link('invite', 'invite', 'دعوة الحافظات') : ''}
     </nav>
@@ -500,8 +503,18 @@ function renderOnboard() {
       ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}
       <button class="btn block" data-act="join">انضمّي إلى الحلقة</button>
       <button class="btn ghost block" data-act="finish">تابعي الآن بدون حلقة</button>`;
+    } else if (o.staff) {
+      body += `<div class="seg"><button data-act="onbStaffMode" data-v="0">حلقة جديدة</button><button class="on" data-act="onbStaffMode" data-v="1">معلمة مادة في حلقة قائمة</button></div>
+      <h1>انضمّي معلمةَ مادة</h1>
+      <p class="muted">اطلبي «رمز المعلمات» (٦ أرقام) من المعلمة الأساسية للحلقة، ثم اختاري مادتكِ لترفعي دروسها.</p>
+      <input id="scode" class="inp code" inputmode="numeric" maxlength="6" aria-label="رمز المعلمات">
+      <label class="lbl" for="ssubj">مادتكِ</label>
+      <input id="ssubj" class="inp" list="ssubjL" placeholder="مثلاً: تجويد"><datalist id="ssubjL">${SUBJECTS.map((x) => `<option value="${x}">`).join('')}</datalist>
+      ${o.err ? `<p style="color:var(--bad)">${esc(o.err)}</p>` : ''}
+      <button class="btn block" data-act="onbStaff">انضمّي</button>`;
     } else {
-      body += `<h1>أنشئي حلقتك</h1>
+      body += `<div class="seg"><button class="on" data-act="onbStaffMode" data-v="0">حلقة جديدة</button><button data-act="onbStaffMode" data-v="1">معلمة مادة في حلقة قائمة</button></div>
+      <h1>أنشئي حلقتك</h1>
       <label class="lbl" for="gname">اسم الحلقة</label>
       <input id="gname" class="inp" placeholder="مثلاً: حلقة نور الولاية">
       <label class="lbl">نوع المجتمع</label>
@@ -638,7 +651,7 @@ function renderMushaf() {
   save();
   if (rc.type !== 0) Follow.load();
   if (st.taj && !TJ) loadTajweed().then(() => location.hash === '#mushaf' && renderMushaf());
-  closeAyahMenu(); bindLongPress($('#page')); if (calm) { fitCalm(); document.fonts?.ready.then(() => calm && fitCalm()); }
+  closeAyahMenu(); bindLongPress($('#page')); if (myGroup() && Remote.on) lessonsLoad().catch(() => {}); if (calm) { fitCalm(); document.fonts?.ready.then(() => calm && fitCalm()); }
   bindBook($('#page'), (d) => { const n = S.page + d; return n >= 1 && n <= 604 ? mushafPageHTML(n) : null; }, (d) => turnPage(d, true));
 }
 DRAWER_EXTRA.mushaf = () => { const st = S.settings, hm = st.hideMode || 'hide'; return `<div class="dlabel">خيارات المصحف</div>
@@ -687,6 +700,7 @@ function openAyahMenu(sp) {
     ['tafsir', 'التفسير', '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/>'],
     ['tadabbur', 'التدبر', '<path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3zM9.5 20h5"/>'],
     ['tajweed', 'التجويد', '<circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="7" r="2.5"/><circle cx="12" cy="16" r="2.5"/><path d="M9 8.5l2 5M15 8.5l-2 5"/>'],
+    ...(lessonsForAyah(s, a).length ? [['lesson', 'درس الحلقة', '<path d="M8 5v14l11-7z"/>']] : []),
     ['memo', has ? 'محفوظة ✓' : 'حفظتها', '<path d="M6 3h12v18l-6-4-6 4z"/>'],
     ['copy', 'نسخ', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'],
     ['share', 'مشاركة', '<path d="M12 3v12M7 8l5-5 5 5M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>'],
@@ -707,6 +721,11 @@ async function ayahMenuAct(v) {
   const ref = `﴿${t}﴾ [${sura(s).name}: ${a}]`;
   closeAyahMenu();
   if (v === 'tafsir' || v === 'tadabbur' || v === 'tajweed') return openAyah(s, a, v);
+  if (v === 'lesson') {
+    const ls = lessonsForAyah(s, a); if (ls.length === 1) return openLesson(ls[0].id);
+    openSheet(`<h2>دروس هذه الآية</h2><div class="list">${ls.map((l) => `<button class="item" data-act="lsnOpen" data-id="${l.id}"><span class="grow"><b>${esc(l.title)}</b><br><span class="small muted">${esc(l.subject)} · ${esc(l.author_name)}</span></span></button>`).join('')}</div><button class="btn ghost block" data-act="close">إغلاق</button>`);
+    return;
+  }
   if (v === 'memo') { if (S.mem[k]) { delete S.mem[k]; toast('أُلغي تعليمها محفوظة'); } else { S.mem[k] = Date.now(); touchDay(); toast('✓ عُلّمت محفوظة'); } save(); Remote.pushUD(); return; }
   if (v === 'copy') { try { await navigator.clipboard.writeText(ref); toast('نُسخت الآية'); } catch { toast('تعذّر النسخ'); } return; }
   if (v === 'share') { try { if (navigator.share) await navigator.share({ text: ref }); else { await navigator.clipboard.writeText(ref); toast('نُسخت الآية للمشاركة'); } } catch {} }
@@ -1726,6 +1745,7 @@ function renderHalaqa() {
       <section class="card"><h3>أنتِ معلمة؟</h3><p class="muted small">أنشئي حلقة وشاركي رمزها مع الحافظات.</p><button class="btn ghost block" data-act="becomeTeacher">أنشئي حلقة</button></section>`);
     return;
   }
+  if (me().subj) { go('lessons'); return; }
   if (!isTeacher()) {
     const subs = mySubs().slice().reverse(), rep = report(me().id);
     view(`<h1>${esc(g.name)}</h1><p class="muted">${g.kind === 'hifz' ? 'مجتمع حفظ' : 'مجتمع حفظ وتجويد'} · المعلمة ${esc(g.teacher)}</p>
@@ -2388,6 +2408,425 @@ window.addEventListener('hashchange', () => {
   closeDrawer(); route();
 });
 
+/* ---------- دروس الحلقة (٢١ ديسمبر) ----------
+   كل معلمة (الأساسية أو معلمة مادة دخلت برمز المعلمات) ترفع دروسها في خانة مادتها.
+   لكل مادة مسار: الدرس التالي لا ينفتح إلا بعد سماع ٩٠٪ من الدرس والنجاح في أسئلته (إن وُجدت).
+   الدروس والملفات خاصة بأعضاء الحلقة (سياسات Supabase في supabase/lessons.sql). */
+const SUBJECTS = ['تجويد', 'تفسير', 'تلاوة', 'تدبّر', 'حفظ'];
+const LSN_MAX = 50 * 1024 * 1024;
+let L = { gid: null, lessons: [], prog: {}, teachers: [], members: [], at: 0, subj: null, err: '' };
+const isStaff = () => me()?.role === 'teacher' && !!myGroup();
+const mySubj = () => me()?.subj || null;
+const mmss = (t) => { t = Math.max(0, Math.round(t || 0)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return AR((h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0')); };
+const ytId = (u) => { const m = String(u || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([\w-]{11})/); return m ? m[1] : null; };
+
+Object.assign(Remote, {
+  async lessonsPull(gid) {
+    const [ls, gt] = await Promise.all([
+      this.q(`dn_lessons?group_id=eq.${gid}&select=*&order=seq.asc,created_at.asc`),
+      this.q(`dn_group_teachers?group_id=eq.${gid}&select=user_id,subject,name`).catch(() => []),
+    ]);
+    const prog = await this.q(isStaff() ? `dn_lesson_progress?group_id=eq.${gid}&select=*` : `dn_lesson_progress?user_id=eq.${this.uid}&select=*`);
+    return { ls, gt, prog };
+  },
+  async lessonMembers(gid) { return await this.q('rpc/dn_group_members', 'POST', { p_group: gid }); },
+  async staffCode(gid) { return await this.q('rpc/dn_staff_code', 'POST', { p_group: gid }); },
+  async joinStaff(code, subject, name) { return await this.q('rpc/dn_join_staff', 'POST', { p_code: code, p_subject: subject, p_name: name }); },
+  async lessonUpload(path, blob) {
+    await this.session();
+    const r = await this.raw(`/storage/v1/object/dn-lessons/${path}`, 'POST', blob, false, { 'Content-Type': blob.type || 'audio/mp4', 'x-upsert': 'true' });
+    if (!r.ok) throw new Error('upload ' + r.status + ' ' + (await r.text()));
+  },
+  async lessonUrl(path) {
+    await this.session();
+    const r = await this.raw(`/storage/v1/object/sign/dn-lessons/${path}`, 'POST', { expiresIn: 4 * 3600 });
+    if (!r.ok) return null;
+    const j = await r.json(); return CONFIG.supabaseUrl + '/storage/v1' + (j.signedURL || j.signedUrl);
+  },
+  async lessonSave(row, quiz) {
+    const [x] = await this.q('dn_lessons', 'POST', row);
+    if (quiz && quiz.length) await this.q('dn_lesson_quiz?on_conflict=lesson_id', 'POST', { lesson_id: x.id, group_id: x.group_id, items: quiz }, 'resolution=merge-duplicates,return=minimal');
+    return x;
+  },
+  async lessonDelete(l) {
+    if (l.audio_path) await this.raw(`/storage/v1/object/dn-lessons/${l.audio_path}`, 'DELETE').catch(() => {});
+    await this.q(`dn_lessons?id=eq.${l.id}`, 'DELETE', undefined, 'return=minimal');
+  },
+  async lessonQuestions(id) { return await this.q('rpc/dn_lesson_questions', 'POST', { p_lesson: id }); },
+  async lessonQuiz(id) { const [z] = await this.q(`dn_lesson_quiz?lesson_id=eq.${id}&select=items`); return z?.items || []; },
+  async submitQuiz(id, answers) { return await this.q('rpc/dn_submit_quiz', 'POST', { p_lesson: id, p_answers: answers }); },
+  async quizStats(id) { return await this.q('rpc/dn_quiz_stats', 'POST', { p_lesson: id }); },
+  async progSave(row) { await this.q('dn_lesson_progress?on_conflict=lesson_id,user_id', 'POST', { ...row, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal'); },
+});
+
+async function lessonsLoad(force) {
+  const g = myGroup(); if (!g || !Remote.on) return;
+  if (!force && L.gid === g.id && Date.now() - L.at < 20000) return;
+  const { ls, gt, prog } = await Remote.lessonsPull(g.id);
+  L.gid = g.id; L.lessons = ls; L.teachers = gt; L.at = Date.now();
+  L.prog = {}; prog.forEach((p) => { (L.prog[p.lesson_id] = L.prog[p.lesson_id] || {})[p.user_id] = p; });
+  if (isStaff()) L.members = await Remote.lessonMembers(g.id).catch(() => []);
+}
+const myProg = (id) => L.prog[id]?.[Remote.uid] || null;
+const lsnDone = (l, p = myProg(l.id)) => !!p && (p.unlocked || (p.listened && (!l.qcount || p.passed)));
+const subjects = () => {
+  const set = new Set(L.lessons.map((l) => l.subject));
+  L.teachers.forEach((t) => set.add(t.subject));
+  if (mySubj()) set.add(mySubj());
+  return [...set];
+};
+const subjLessons = (sj) => L.lessons.filter((l) => l.subject === sj).sort((a, b) => a.seq - b.seq || Date.parse(a.created_at) - Date.parse(b.created_at));
+/* حالة كل درس للحافظة: done / now / locked / open */
+function pathStates(list) {
+  let gate = true; // هل الدرس التالي في السلسلة متاح؟
+  return list.map((l) => {
+    const p = myProg(l.id), done = lsnDone(l, p);
+    if (l.open) return { l, p, st: done ? 'done' : 'open' };
+    const st = done ? 'done' : (gate || p?.unlocked) ? 'now' : 'locked';
+    if (!done) gate = false;
+    return { l, p, st };
+  });
+}
+const canEditLesson = (l) => l.author_id === Remote.uid || isTeacher();
+
+/* الشاشة الرئيسية للدروس */
+async function renderLessons() {
+  const g = myGroup();
+  if (!g) { go('halaqa'); return; }
+  if (!Remote.on) { view('<h1>دروس الحلقة</h1><div class="empty">الدروس تحتاج اتصالاً بالإنترنت.</div>'); return; }
+  if (L.gid !== g.id) view('<h1>دروس الحلقة</h1><div class="empty">يُحمَّل…</div>');
+  try { await lessonsLoad(); } catch (e) {
+    view(`<h1>دروس الحلقة</h1><div class="empty">${/dn_lessons|relation|schema/i.test(String(e.message)) ? 'قسم الدروس لم يُفعَّل بعد في قاعدة البيانات.' : 'تعذّر التحميل. تأكدي من الاتصال وحاولي مرة أخرى.'}</div>`);
+    return;
+  }
+  if (curRoute() !== 'lessons') return;
+  const subs = subjects(), staff = isStaff();
+  if (!L.subj || !subs.includes(L.subj)) L.subj = mySubj() && subs.includes(mySubj()) ? mySubj() : subs[0] || null;
+  const list = L.subj ? subjLessons(L.subj) : [];
+  const states = staff ? list.map((l) => ({ l, st: 'staff' })) : pathStates(list);
+  const teacherOf = (sj) => L.teachers.filter((t) => t.subject === sj).map((t) => t.name).filter(Boolean).join('، ');
+  const nM = L.members.length;
+  const stIcon = { done: '✓', now: '▶', locked: '🔒', open: '◆', staff: '' };
+  const stLbl = { done: 'تمّ', now: 'عليكِ الدور', locked: 'يُفتح بعد ما قبله', open: 'مفتوح', staff: '' };
+  const rows = states.map(({ l, st }, i) => {
+    let side = '';
+    if (staff) {
+      const ps = Object.values(L.prog[l.id] || {});
+      const heard = ps.filter((p) => p.listened || p.unlocked).length, passed = ps.filter((p) => lsnDone(l, p)).length;
+      side = `<br><span class="small" style="color:var(--pri)">سمعته ${AR(heard)} من ${AR(nM)}${l.qcount ? ` · نجحت ${AR(passed)}` : ''}</span>`;
+    } else side = `<span class="small muted">${stLbl[st]}</span>`;
+    return `<button class="lsn-st ${st}" data-act="lsnOpen" data-id="${l.id}" ${st === 'locked' ? 'aria-disabled="true"' : ''}>
+      <i class="lsn-dot">${staff ? AR(i + 1) : stIcon[st]}</i>
+      <span class="grow"><b>${esc(l.title)}</b><br><span class="small muted">${l.kind === 'video' ? 'فيديو' : 'صوت'}${l.duration_sec ? ' · ' + mmss(l.duration_sec) : ''}${l.qcount ? ` · ${AR(l.qcount)} أسئلة` : ''} · ${esc(l.author_name)}</span>${staff ? side : ''}</span>${staff ? '' : side}</button>`;
+  }).join('');
+  view(`<h1>دروس الحلقة</h1><p class="muted">${esc(g.name)}${mySubj() ? ' · أنتِ معلمة ' + esc(mySubj()) : ''}</p>
+    ${subs.length > 1 ? `<div class="seg lsn-tabs" role="tablist">${subs.map((sj) => `<button class="${sj === L.subj ? 'on' : ''}" data-act="lsnSubj" data-v="${esc(sj)}">${esc(sj)}</button>`).join('')}</div>` : ''}
+    ${L.subj && teacherOf(L.subj) ? `<p class="small muted">معلمة ${esc(L.subj)}: ${esc(teacherOf(L.subj))}</p>` : ''}
+    ${staff ? `<button class="btn block" data-act="lsnNew">＋ درس جديد${L.subj ? ' في ' + esc(L.subj) : ''}</button>` : ''}
+    <div class="lsn-path">${rows || `<div class="empty">${staff ? 'لا دروس بعد. ابدئي بأول درس.' : 'لا دروس في هذه المادة بعد.'}</div>`}</div>
+    ${isTeacher() ? `<section class="card"><h3>معلمات المواد</h3><p class="small muted">شاركي «رمز المعلمات» مع معلمة التجويد أو التفسير أو غيرها، فتدخل به وترفع دروس مادتها. هذا الرمز للمعلمات فقط، غير رمز الحافظات.</p>
+      <button class="btn ghost block" data-act="lsnStaffCode">إظهار رمز المعلمات</button>
+      ${L.teachers.length ? `<div class="list" style="margin-top:8px">${L.teachers.map((t) => `<div class="item"><span class="grow">${esc(t.name || '—')}</span><span class="small muted">${esc(t.subject)}</span></div>`).join('')}</div>` : ''}</section>` : ''}`);
+}
+
+/* صفحة الدرس */
+let LP = null; // { l, url, heard:Set, dur, last, saveT, quiz, yt }
+const heardKey = (id) => 'lh_' + id;
+async function openLesson(id) {
+  const l = L.lessons.find((x) => x.id === id); if (!l) return;
+  if (!isStaff()) {
+    const all = pathStates(subjLessons(l.subject)), me1 = all.find((x) => x.l.id === id);
+    if (me1?.st === 'locked') { toast('هذا الدرس يُفتح بعد إتمام الدرس الذي قبله'); return; }
+  }
+  stopLesson();
+  const arr = LS.get(heardKey(id), []);
+  LP = { l, heard: new Set(arr), dur: l.duration_sec || 0, last: -1, quiz: null };
+  go('lesson');
+}
+function stopLesson() {
+  if (!LP) return;
+  const a = $('#lsnAudio'); if (a) { try { a.pause(); } catch { /* */ } }
+  if (LP.ytT) clearInterval(LP.ytT);
+  flushLesson(true);
+}
+function heardPct() { return LP && LP.dur ? Math.min(100, Math.round((LP.heard.size / Math.max(1, Math.floor(LP.dur))) * 100)) : 0; }
+function markHeard(t) {
+  if (!LP) return;
+  const s = Math.floor(t);
+  if (LP.last >= 0 && s - LP.last >= 0 && s - LP.last <= 2) for (let k = LP.last; k <= s; k++) LP.heard.add(k);
+  LP.last = s;
+  const pct = heardPct(), bar = $('#lsnHeard'); if (bar) { bar.style.width = pct + '%'; $('#lsnHeardT').textContent = `سمعتِ ${AR(pct)}٪`; }
+  if (pct >= 90 && !LP.listenedNow) { LP.listenedNow = true; flushLesson(true); renderLessonFoot(); }
+  clearTimeout(LP.saveT); LP.saveT = setTimeout(() => flushLesson(false), 8000);
+}
+function flushLesson(now) {
+  if (!LP || isStaff()) return;
+  const id = LP.l.id, a = $('#lsnAudio'), pos = a ? Math.floor(a.currentTime || 0) : (LP.pos || 0);
+  LS.set(heardKey(id), [...LP.heard]);
+  const p = myProg(id) || {}, listened = p.listened || heardPct() >= 90;
+  const row = { lesson_id: id, user_id: Remote.uid, group_id: LP.l.group_id, pos, heard: Math.max(p.heard || 0, LP.heard.size), listened };
+  (L.prog[id] = L.prog[id] || {})[Remote.uid] = { ...p, ...row };
+  Remote.progSave(row).catch(() => {});
+}
+async function renderLesson() {
+  if (!LP) { go('lessons'); return; }
+  const l = LP.l, staff = isStaff(), p = myProg(l.id);
+  const ayat = (l.ayat || []).map((r) => `<button class="chip" data-act="lsnAyat" data-s="${r.s}" data-a="${r.from}">${rangeLabel(r.s, r.from, r.to)}</button>`).join('');
+  const media = l.kind === 'video'
+    ? `<div class="lsn-video"><div id="lsnYt"></div></div>`
+    : `<div class="lsn-player"><audio id="lsnAudio" preload="metadata" playsinline></audio>
+        <div class="row" style="gap:10px;align-items:center"><button class="mic-fab sm" data-act="lsnPlay" id="lsnPlayB" aria-label="تشغيل">▶</button>
+        <div class="grow"><input type="range" id="lsnSeek" min="0" max="${Math.max(1, l.duration_sec)}" value="${p?.pos || 0}" step="1" aria-label="موضع الدرس"><div class="row between small muted"><span id="lsnCur">${mmss(p?.pos || 0)}</span><span id="lsnDur">${mmss(l.duration_sec)}</span></div></div></div>
+        <div class="seg lsn-speed">${[1, 1.25, 1.5, 2].map((v) => `<button class="${v === (S.lsnRate || 1) ? 'on' : ''}" data-act="lsnRate" data-v="${v}">×${AR(v)}</button>`).join('')}</div></div>`;
+  view(`<button class="btn ghost sm" data-act="lsnBack">‹ الدروس</button>
+    <h1 style="margin-top:8px">${esc(l.title)}</h1><p class="muted">${esc(l.subject)} · ${esc(l.author_name)}</p>
+    ${l.note ? `<p>${esc(l.note).replace(/\n/g, '<br>')}</p>` : ''}
+    ${ayat ? `<div class="chips">${ayat}</div>` : ''}
+    ${media}
+    ${staff ? '' : `<div class="lsn-heard"><i id="lsnHeard" style="width:${heardPct()}%"></i></div><p class="small muted" id="lsnHeardT">سمعتِ ${AR(heardPct())}٪</p>`}
+    <div id="lsnFoot"></div>`);
+  renderLessonFoot();
+  if (l.kind === 'video') return mountYt(l);
+  const a = $('#lsnAudio');
+  const url = await Remote.lessonUrl(l.audio_path);
+  if (!url || !LP || LP.l.id !== l.id) { if (!url) toast('تعذّر تحميل الدرس'); return; }
+  a.src = url; a.playbackRate = S.lsnRate || 1;
+  a.addEventListener('loadedmetadata', () => {
+    if (isFinite(a.duration) && a.duration > 0) { LP.dur = a.duration; $('#lsnSeek').max = Math.floor(a.duration); $('#lsnDur').textContent = mmss(a.duration); }
+    if (p?.pos && p.pos < (LP.dur - 3)) a.currentTime = p.pos;
+  });
+  a.addEventListener('timeupdate', () => { if (!a.paused) markHeard(a.currentTime); $('#lsnSeek').value = Math.floor(a.currentTime); $('#lsnCur').textContent = mmss(a.currentTime); });
+  a.addEventListener('seeking', () => { LP.last = -1; });
+  a.addEventListener('play', () => { $('#lsnPlayB').textContent = '❚❚'; LP.last = Math.floor(a.currentTime); });
+  a.addEventListener('pause', () => { $('#lsnPlayB').textContent = '▶'; flushLesson(true); });
+  a.addEventListener('ended', () => flushLesson(true));
+  $('#lsnSeek').addEventListener('input', (e) => { a.currentTime = +e.target.value; });
+}
+function mountYt(l) {
+  const id = ytId(l.video_url); if (!id) { $('#lsnYt').innerHTML = '<div class="empty">رابط الفيديو غير صالح.</div>'; return; }
+  const make = () => {
+    LP.yt = new YT.Player('lsnYt', { videoId: id, playerVars: { rel: 0, modestbranding: 1, playsinline: 1 }, host: 'https://www.youtube-nocookie.com',
+      events: { onReady: (e) => { const d = e.target.getDuration(); if (d) LP.dur = d; const p = myProg(l.id); if (p?.pos) e.target.seekTo(p.pos, true); },
+        onStateChange: (e) => { if (e.data === 2 || e.data === 0) flushLesson(true); } } });
+    LP.ytT = setInterval(() => { try { if (LP?.yt?.getPlayerState?.() === 1) { LP.pos = LP.yt.getCurrentTime(); markHeard(LP.pos); } } catch { /* */ } }, 1000);
+  };
+  if (window.YT?.Player) make();
+  else { window.onYouTubeIframeAPIReady = make; if (!$('#ytapi')) { const s = document.createElement('script'); s.id = 'ytapi'; s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); } }
+}
+function renderLessonFoot() {
+  const f = $('#lsnFoot'); if (!f || !LP) return;
+  const l = LP.l, p = myProg(l.id);
+  if (isStaff()) {
+    f.innerHTML = `<div class="row" style="gap:8px;margin-top:14px"><button class="btn block" data-act="lsnBoard">من سمعت ومن نجحت</button>${canEditLesson(l) ? '<button class="btn ghost" data-act="lsnDel">حذف</button>' : ''}</div>`;
+    return;
+  }
+  const listened = p?.listened || heardPct() >= 90;
+  if (lsnDone(l, p)) { f.innerHTML = `<section class="card pri" style="margin-top:14px"><b>✓ أتممتِ هذا الدرس</b>${l.qcount && p?.score != null ? `<p class="small" style="margin:4px 0 0">أجبتِ ${AR(p.score)} من ${AR(l.qcount)}</p>` : ''}${nextLessonBtn(l)}</section>`; return; }
+  if (!listened) { f.innerHTML = `<p class="small muted" style="margin-top:12px">${l.qcount ? 'تظهر أسئلة الدرس بعد سماع ٩٠٪ منه.' : 'يُفتح الدرس التالي بعد سماع ٩٠٪ من هذا الدرس.'}</p>`; return; }
+  if (!l.qcount) { f.innerHTML = `<section class="card pri" style="margin-top:14px"><b>✓ أتممتِ هذا الدرس</b>${nextLessonBtn(l)}</section>`; return; }
+  f.innerHTML = `<button class="btn block" style="margin-top:14px" data-act="lsnQuiz">أجيبي عن أسئلة الدرس (${AR(l.qcount)})</button>`;
+}
+function nextLessonBtn(l) {
+  const list = pathStates(subjLessons(l.subject)), i = list.findIndex((x) => x.l.id === l.id), nx = list.slice(i + 1).find((x) => x.st !== 'done');
+  return nx && nx.st !== 'locked' ? `<button class="btn block" style="margin-top:10px" data-act="lsnOpen" data-id="${nx.l.id}">الدرس التالي: ${esc(nx.l.title)} ‹</button>` : '';
+}
+async function openQuiz() {
+  const l = LP.l;
+  let qs; try { qs = await Remote.lessonQuestions(l.id); } catch { netErr(); return; }
+  LP.quiz = { qs, ans: qs.map(() => -1) };
+  drawQuiz();
+}
+function drawQuiz(res) {
+  const { qs, ans } = LP.quiz;
+  openSheet(`<h2>أسئلة الدرس</h2><p class="small muted">تحتاجين ${AR(Math.max(1, Math.ceil(qs.length * 2 / 3)))} إجابات صحيحة من ${AR(qs.length)} ليُفتح الدرس التالي.</p>
+    ${qs.map((q, i) => `<div class="card lsn-q ${res && res.wrong.includes(i) ? 'bad' : ''}"><b>${AR(i + 1)}. ${esc(q.q)}</b>
+      <div class="lsn-opts">${q.o.map((o, j) => `<button class="${ans[i] === j ? 'on' : ''}" data-act="lsnAns" data-i="${i}" data-j="${j}">${esc(o)}</button>`).join('')}</div>
+      ${res && res.wrong.includes(i) && q.at != null ? `<button class="btn ghost sm" data-act="lsnSeekTo" data-t="${q.at}">اسمعي الشرح عند ${mmss(q.at)}</button>` : ''}</div>`).join('')}
+    ${res ? `<p style="color:var(--bad)">أصبتِ ${AR(res.ok)} من ${AR(res.n)}. راجعي الأسئلة المظللة وحاولي مرة أخرى.</p>` : ''}
+    <button class="btn block" data-act="lsnSubmit">أرسلي الإجابات</button><button class="btn ghost block" data-act="close">لاحقاً</button>`);
+}
+async function submitQuiz(el) {
+  const { ans } = LP.quiz; if (ans.some((x) => x < 0)) { toast('أجيبي عن كل الأسئلة'); return; }
+  el.disabled = true;
+  let r; try { r = await Remote.submitQuiz(LP.l.id, ans); } catch { el.disabled = false; netErr(); return; }
+  const id = LP.l.id, p = myProg(id) || {};
+  (L.prog[id] = L.prog[id] || {})[Remote.uid] = { ...p, passed: p.passed || r.pass, score: Math.max(p.score || 0, r.ok), attempts: (p.attempts || 0) + 1, answers: ans };
+  if (r.pass) { closeSheet(); toast('أحسنتِ! انفتح الدرس التالي'); renderLessonFoot(); return; }
+  drawQuiz(r);
+}
+
+/* لوحة المعلمة للدرس */
+async function openBoard() {
+  const l = LP.l;
+  let stats = []; if (l.qcount) stats = await Remote.quizStats(l.id).catch(() => []);
+  let qs = []; if (l.qcount) qs = await Remote.lessonQuiz(l.id).catch(() => []);
+  await lessonsLoad(true).catch(() => {});
+  const ps = L.prog[l.id] || {};
+  const rows = L.members.map((m) => {
+    const p = ps[m.id], pct = p && LP.dur ? Math.min(100, Math.round((p.heard / LP.dur) * 100)) : 0;
+    const st = !p ? 'لم تبدأ' : lsnDone(l, p) ? (l.qcount && p.score != null ? `✓ نجحت (${AR(p.score)}/${AR(l.qcount)})` : '✓ أتمّت') : p.listened ? (l.qcount ? `سمعت · محاولات ${AR(p.attempts || 0)}` : 'سمعت') : `تسمع ${AR(pct)}٪`;
+    return `<div class="item"><span class="grow">${esc(m.name)}</span><span class="small muted">${st}</span>${!lsnDone(l, p) && !l.open ? `<button class="btn ghost sm" data-act="lsnUnlock" data-u="${m.id}">افتحي لها</button>` : ''}</div>`;
+  }).join('');
+  openSheet(`<h2>${esc(l.title)}</h2>
+    <div class="list">${rows || '<div class="empty">لا حافظات في الحلقة بعد.</div>'}</div>
+    ${stats.length ? `<h3>صحة الإجابات</h3>${stats.map((s) => `<div class="item"><span class="grow small">${AR(s.i + 1)}. ${esc(qs[s.i]?.q || '')}</span><span class="small ${s.total && s.right / s.total < 0.5 ? 'bad' : 'muted'}">${AR(s.right)}/${AR(s.total)}</span></div>`).join('')}<p class="small muted">السؤال الذي يخطئ فيه أكثر من النصف يحتاج غالباً إعادة شرح.</p>` : ''}
+    <button class="btn ghost block" data-act="close">إغلاق</button>`);
+}
+
+/* إنشاء درس */
+let LN = null; // { subj, kind:'rec'|'file'|'video', blob, dur, rec, t0, quiz:[] }
+function newLesson() {
+  LN = { subj: mySubj() || L.subj || SUBJECTS[0], kind: 'rec', blob: null, dur: 0, quiz: [], open: false, ayat: null };
+  drawNewLesson();
+}
+function drawNewLesson() {
+  const n = LN, fixed = !!mySubj(), keepY = $('#sheet .panel')?.scrollTop || 0;
+  const src = n.kind === 'rec'
+    ? `<div class="lsn-rec">${n.rec ? `<button class="mic-fab rec" data-act="lsnRecStop" aria-label="إيقاف">■</button><b id="lsnRecT">${mmss((Date.now() - n.t0) / 1000)}</b>` : n.blob ? `<audio controls src="${n.url}" style="width:100%"></audio><button class="btn ghost sm" data-act="lsnRecStart">إعادة التسجيل</button>` : '<button class="mic-fab" data-act="lsnRecStart" aria-label="ابدئي التسجيل">●</button><span class="small muted">اضغطي وابدئي الشرح</span>'}</div>`
+    : n.kind === 'file' ? `<input type="file" id="lsnFile" accept="audio/*" class="inp">${n.blob ? `<p class="small muted">${esc(n.fname)} · ${AR((n.blob.size / 1048576).toFixed(1))} ميجا</p>` : ''}<p class="small muted">الحد ٥٠ ميجا للملف.</p>`
+    : `<input id="lsnVid" class="inp" dir="ltr" placeholder="https://youtu.be/..." value="${esc(n.video || '')}"><p class="small muted">ارفعي الفيديو على يوتيوب «غير مدرج» وألصقي رابطه. يظهر داخل التطبيق لأعضاء الحلقة فقط، لكن من يملك الرابط يستطيع فتحه.</p>`;
+  const surOpts = (v) => Q.surahs.map((s) => `<option value="${s.n}" ${s.n === v ? 'selected' : ''}>${s.n}. ${esc(s.name)}</option>`).join('');
+  openSheet(`<h2>درس جديد</h2>
+    <label class="lbl">المادة</label>
+    ${fixed ? `<p><b>${esc(n.subj)}</b></p>` : `<div class="seg wrap">${[...new Set([...SUBJECTS, ...subjects()])].map((sj) => `<button class="${sj === n.subj ? 'on' : ''}" data-act="lnSubj" data-v="${esc(sj)}">${esc(sj)}</button>`).join('')}</div>`}
+    <label class="lbl" for="lnTitle">عنوان الدرس</label><input id="lnTitle" class="inp" value="${esc(n.title || '')}" placeholder="مثلاً: أحكام النون الساكنة والتنوين">
+    <label class="lbl" for="lnNote">ملاحظة للحافظات <span class="small muted">(اختياري)</span></label><textarea id="lnNote" class="inp" rows="2">${esc(n.note || '')}</textarea>
+    <label class="lbl">الدرس</label>
+    <div class="seg"><button class="${n.kind === 'rec' ? 'on' : ''}" data-act="lnKind" data-v="rec">سجّلي الآن</button><button class="${n.kind === 'file' ? 'on' : ''}" data-act="lnKind" data-v="file">ملف صوتي</button><button class="${n.kind === 'video' ? 'on' : ''}" data-act="lnKind" data-v="video">فيديو</button></div>
+    ${src}
+    <label class="lbl">آيات الدرس <span class="small muted">(اختياري: يظهر الدرس عند الضغط المطوّل على هذه الآيات في المصحف)</span></label>
+    ${n.ayat ? `<div class="row" style="gap:6px;flex-wrap:wrap"><select id="lnS" class="inp" style="flex:2">${surOpts(n.ayat.s)}</select><input id="lnF" class="inp" type="number" min="1" value="${n.ayat.from}" style="flex:1" aria-label="من آية"><input id="lnT" class="inp" type="number" min="1" value="${n.ayat.to}" style="flex:1" aria-label="إلى آية"></div><button class="btn ghost sm" data-act="lnAyatOff">بلا آيات</button>` : '<button class="btn ghost sm" data-act="lnAyatOn">＋ اربطي الدرس بآيات</button>'}
+    <label class="lbl">أسئلة الفهم <span class="small muted">(اختياري، حتى ٥ أسئلة؛ تنجح الحافظة بإجابة ثلثيها)</span></label>
+    <div id="lnQs">${n.quiz.map((q, i) => quizEditor(q, i)).join('')}</div>
+    ${n.quiz.length < 5 ? '<button class="btn ghost sm" data-act="lnQAdd">＋ سؤال</button>' : ''}
+    <button class="toggle ${n.open ? 'on' : ''}" data-act="lnOpen" style="margin-top:12px">${n.open ? '✓ ' : ''}درس مفتوح للكل (لا يشترط ما قبله ولا يوقف ما بعده)</button>
+    <p class="small" id="lnErr" style="color:var(--bad)"></p>
+    <button class="btn block" data-act="lnSave">انشري الدرس</button><button class="btn ghost block" data-act="lnCancel">إلغاء</button>`);
+  const pn = $('#sheet .panel'); if (pn) pn.scrollTop = keepY;
+  const f = $('#lsnFile'); if (f) f.addEventListener('change', () => pickLessonFile(f.files[0]));
+  if (n.rec) { clearInterval(n.tick); n.tick = setInterval(() => { const t = $('#lsnRecT'); if (t && LN?.rec) t.textContent = mmss((Date.now() - LN.t0) / 1000); else clearInterval(n.tick); }, 500); }
+}
+function quizEditor(q, i) {
+  return `<div class="card lsn-qe" data-i="${i}"><div class="row between"><b>سؤال ${AR(i + 1)}</b><button class="icon-btn" data-act="lnQDel" data-i="${i}" aria-label="حذف السؤال">✕</button></div>
+    <input class="inp lnQ" value="${esc(q.q)}" placeholder="نص السؤال">
+    ${q.o.map((o, j) => `<div class="lsn-orow"><button class="radio ${q.a === j ? 'on' : ''}" data-act="lnQA" data-i="${i}" data-j="${j}" aria-label="الإجابة الصحيحة">${q.a === j ? '✓' : ''}</button><input class="inp lnO" data-j="${j}" value="${esc(o)}" placeholder="خيار ${AR(j + 1)}"></div>`).join('')}
+    <div class="row" style="gap:6px;margin-top:6px;align-items:center"><span class="small muted">الشرح عند الدقيقة</span><input class="inp lnAt" inputmode="numeric" style="width:90px" placeholder="٢:٣٠" value="${q.at != null ? Math.floor(q.at / 60) + ':' + String(q.at % 60).padStart(2, '0') : ''}"><span class="small muted">(اختياري)</span></div></div>`;
+}
+/* قراءة ما كُتب في النموذج قبل أي إعادة رسم */
+function readNewLesson() {
+  if (!LN) return;
+  LN.title = $('#lnTitle')?.value ?? LN.title; LN.note = $('#lnNote')?.value ?? LN.note;
+  if ($('#lsnVid')) LN.video = $('#lsnVid').value.trim();
+  if (LN.ayat && $('#lnS')) LN.ayat = { s: +$('#lnS').value, from: +$('#lnF').value || 1, to: +$('#lnT').value || 1 };
+  $$('.lsn-qe').forEach((el) => {
+    const q = LN.quiz[+el.dataset.i]; if (!q) return;
+    q.q = el.querySelector('.lnQ').value; el.querySelectorAll('.lnO').forEach((o) => { q.o[+o.dataset.j] = o.value; });
+    const at = el.querySelector('.lnAt').value.replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).trim();
+    const m = at.match(/^(\d+)(?::(\d{1,2}))?$/); q.at = m ? (m[2] != null ? +m[1] * 60 + +m[2] : +m[1] * 60) : null;
+  });
+}
+async function pickLessonFile(f) {
+  if (!f) return;
+  if (f.size > LSN_MAX) { toast('الملف أكبر من ٥٠ ميجا. سجّلي الدرس من التطبيق أو قسّميه.'); return; }
+  readNewLesson();
+  LN.blob = f; LN.fname = f.name; LN.dur = await new Promise((res) => { const a = new Audio(); a.preload = 'metadata'; a.onloadedmetadata = () => res(isFinite(a.duration) ? a.duration : 0); a.onerror = () => res(0); a.src = URL.createObjectURL(f); });
+  drawNewLesson();
+}
+async function lessonRecStart() {
+  readNewLesson();
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); } catch { toast('لم يُسمح باستخدام الميكروفون'); return; }
+  const types = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'], mime = types.find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+  const r = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 48000 });
+  const chunks = []; r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  r.onstop = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    if (!LN) return;
+    LN.blob = new Blob(chunks, { type: r.mimeType || mime || 'audio/webm' }); LN.dur = (Date.now() - LN.t0) / 1000; LN.rec = null;
+    if (LN.url) URL.revokeObjectURL(LN.url); LN.url = URL.createObjectURL(LN.blob);
+    drawNewLesson();
+  };
+  r.start(1000); LN.rec = r; LN.t0 = Date.now(); LN.blob = null;
+  drawNewLesson();
+}
+async function saveLesson(el) {
+  readNewLesson();
+  const n = LN, err = (m) => { $('#lnErr').textContent = m; };
+  if (n.rec) return err('أوقفي التسجيل أولاً.');
+  if (!n.title?.trim()) return err('اكتبي عنوان الدرس.');
+  if (n.kind === 'video' ? !ytId(n.video) : !n.blob) return err(n.kind === 'video' ? 'ألصقي رابط يوتيوب صحيحاً.' : 'سجّلي الدرس أو اختاري ملفاً.');
+  if (n.blob && n.blob.size > LSN_MAX) return err('الملف أكبر من ٥٠ ميجا.');
+  const quiz = n.quiz.filter((q) => q.q.trim());
+  for (const q of quiz) { if (q.o.filter((o) => o.trim()).length < 2) return err('كل سؤال يحتاج خيارين على الأقل.'); if (!q.o[q.a]?.trim()) return err('حدّدي الإجابة الصحيحة لكل سؤال.'); }
+  const items = quiz.map((q) => { const o = q.o.map((x) => x.trim()), keep = o.map((x, j) => [x, j]).filter(([x]) => x); return { q: q.q.trim(), o: keep.map(([x]) => x), a: keep.findIndex(([, j]) => j === q.a), at: q.at }; });
+  if (n.ayat && (n.ayat.from < 1 || n.ayat.to < n.ayat.from || n.ayat.to > sura(n.ayat.s).a.length)) return err('تأكدي من أرقام الآيات.');
+  el.disabled = true; el.textContent = 'يُرفع الدرس…';
+  const g = myGroup(), id = newId();
+  try {
+    let audio_path = null;
+    if (n.blob) {
+      const ext = /mp4|m4a|aac/.test(n.blob.type) ? 'm4a' : /mpeg|mp3/.test(n.blob.type) ? 'mp3' : /ogg/.test(n.blob.type) ? 'ogg' : /wav/.test(n.blob.type) ? 'wav' : 'webm';
+      audio_path = `${g.id}/${id}.${ext}`;
+      await Remote.lessonUpload(audio_path, n.blob);
+    }
+    const seq = Math.max(0, ...L.lessons.filter((l) => l.subject === n.subj).map((l) => l.seq)) + 1;
+    await Remote.lessonSave({ id, group_id: g.id, author_id: Remote.uid, author_name: me().name, subject: n.subj, title: n.title.trim(), note: (n.note || '').trim(),
+      kind: n.kind === 'video' ? 'video' : 'audio', audio_path, video_url: n.kind === 'video' ? n.video : null, duration_sec: Math.round(n.dur || 0),
+      ayat: n.ayat ? [n.ayat] : [], open: !!n.open, seq, qcount: items.length }, items);
+  } catch (e) { el.disabled = false; el.textContent = 'انشري الدرس'; err(/413|size|too large/i.test(String(e.message)) ? 'الملف كبير على التخزين.' : 'تعذّر الرفع. تأكدي من الاتصال وحاولي مرة أخرى.'); return; }
+  if (LN.url) URL.revokeObjectURL(LN.url);
+  L.subj = n.subj; LN = null; closeSheet(); toast('نُشر الدرس للحلقة'); L.at = 0; renderLessons();
+}
+
+/* الدروس المرتبطة بآية (لقائمة الضغط المطوّل) */
+const lessonsForAyah = (s, a) => L.gid === myGroup()?.id ? L.lessons.filter((l) => (l.ayat || []).some((r) => r.s === s && a >= r.from && a <= r.to)) : [];
+
+Object.assign(ACT, {
+  lsnSubj: (el) => { L.subj = el.dataset.v; renderLessons(); },
+  lsnOpen: (el) => { closeSheet(); openLesson(el.dataset.id); },
+  lsnBack: () => { stopLesson(); LP = null; go('lessons'); },
+  lsnPlay: () => { const a = $('#lsnAudio'); if (!a) return; if (a.paused) a.play().catch(() => toast('تعذّر التشغيل')); else a.pause(); },
+  lsnRate: (el) => { S.lsnRate = +el.dataset.v; save(); const a = $('#lsnAudio'); if (a) a.playbackRate = S.lsnRate; $$('.lsn-speed button').forEach((b) => b.classList.toggle('on', b === el)); },
+  lsnAyat: (el) => { stopLesson(); S.page = ayahPage(+el.dataset.s, +el.dataset.a); go('mushaf'); },
+  lsnQuiz: () => openQuiz(),
+  lsnAns: (el) => { LP.quiz.ans[+el.dataset.i] = +el.dataset.j; el.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); },
+  lsnSubmit: (el) => submitQuiz(el),
+  lsnSeekTo: (el) => { closeSheet(); const t = +el.dataset.t, a = $('#lsnAudio'); if (a) { a.currentTime = t; a.play().catch(() => {}); } else if (LP?.yt) { LP.yt.seekTo(t, true); LP.yt.playVideo(); } },
+  lsnBoard: () => openBoard().catch(() => netErr()),
+  lsnUnlock: async (el) => { try { await Remote.progSave({ lesson_id: LP.l.id, user_id: el.dataset.u, group_id: LP.l.group_id, unlocked: true }); toast('فُتح الدرس لها'); openBoard(); } catch { netErr(); } },
+  lsnDel: async () => { if (!confirm('حذف الدرس نهائياً من الحلقة؟')) return; try { await Remote.lessonDelete(LP.l); LP = null; L.at = 0; toast('حُذف الدرس'); go('lessons'); } catch { netErr(); } },
+  lsnNew: () => newLesson(),
+  lsnStaffCode: async (el) => { try { const c = await Remote.staffCode(myGroup().id); el.outerHTML = `<div class="card" style="text-align:center"><span class="small muted">رمز المعلمات</span><h2 dir="ltr" style="letter-spacing:.2em;margin:4px 0">${AR(c)}</h2><button class="btn ghost sm" data-act="lsnShareCode" data-c="${c}">مشاركة</button></div>`; } catch { netErr(); } },
+  lsnShareCode: (el) => { const t = `انضمّي معلمةً في حلقة «${myGroup().name}» على مَثاني:\n${location.origin + location.pathname}\nاختاري «أنا معلمة» ثم «معلمة مادة»، ورمز المعلمات: ${el.dataset.c}`; if (navigator.share) navigator.share({ text: t }).catch(() => {}); else { navigator.clipboard?.writeText(t); toast('نُسخت الدعوة'); } },
+  lnSubj: (el) => { readNewLesson(); LN.subj = el.dataset.v; drawNewLesson(); },
+  lnKind: (el) => { readNewLesson(); LN.kind = el.dataset.v; LN.blob = null; drawNewLesson(); },
+  lnAyatOn: () => { readNewLesson(); const w = myGroup()?.wird; LN.ayat = w ? { s: w.s, from: w.from, to: w.to } : { s: 1, from: 1, to: 7 }; drawNewLesson(); },
+  lnAyatOff: () => { readNewLesson(); LN.ayat = null; drawNewLesson(); },
+  lnQAdd: () => { readNewLesson(); LN.quiz.push({ q: '', o: ['', '', ''], a: 0, at: null }); drawNewLesson(); },
+  lnQDel: (el) => { readNewLesson(); LN.quiz.splice(+el.dataset.i, 1); drawNewLesson(); },
+  lnQA: (el) => { readNewLesson(); LN.quiz[+el.dataset.i].a = +el.dataset.j; drawNewLesson(); },
+  lnOpen: () => { readNewLesson(); LN.open = !LN.open; drawNewLesson(); },
+  lsnRecStart: () => lessonRecStart(),
+  lsnRecStop: () => { LN?.rec?.stop(); },
+  lnSave: (el) => saveLesson(el),
+  lnCancel: () => { if (LN?.rec) LN.rec.stop(); LN = null; closeSheet(); },
+  onbStaff: async (el) => {
+    const c = ($('#scode')?.value || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim(), sj = ($('#ssubj')?.value || '').trim();
+    if (!/^\d{6}$/.test(c)) { onb.err = 'رمز المعلمات ٦ أرقام.'; renderOnboard(); return; }
+    if (!sj) { onb.err = 'اختاري مادتكِ.'; renderOnboard(); return; }
+    if (!Remote.on) { netErr(); return; }
+    el.disabled = true;
+    try {
+      await Remote.saveProfile({ name: onb.name.trim(), role: 'teacher' });
+      const gid = await Remote.joinStaff(c, sj, onb.name.trim());
+      if (!gid) { el.disabled = false; onb.err = 'لم نجد حلقة بهذا الرمز. تأكدي منه مع المعلمة الأساسية.'; renderOnboard(); return; }
+      onb.staff = false; await finishOnboard(gid, 'teacher'); go('lessons');
+    } catch { el.disabled = false; netErr(); }
+  },
+  onbStaffMode: (el) => { onb.staff = el.dataset.v === '1'; onb.err = ''; renderOnboard(); },
+});
+ROUTES.lessons = renderLessons;
+ROUTES.lesson = renderLesson;
+
 /* ---------- التشغيل ---------- */
 applyLook();
 (async () => {
@@ -2410,4 +2849,5 @@ document.addEventListener('visibilitychange', async () => {
   if (!document.hidden && rc.state === 'rec') { try { rc.wake = await navigator.wakeLock?.request('screen'); } catch { /* */ } try { Follow.ctx?.resume(); } catch { /* */ } }
 }); 
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Remote.on && tgState.linked === false) { tgState.at = 0; const r = (location.hash || '#mushaf').slice(1); if (r === 'home' || r === 'settings') refreshTg(() => ROUTES[r]()); } });
+
 }
