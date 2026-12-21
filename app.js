@@ -397,6 +397,7 @@ const ICON = {
   moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  athar: 'M12 3.2 14.6 9l6.2.9-4.5 4.4 1.1 6.2-5.4-2.9-5.4 2.9 1.1-6.2L3.2 9.9 9.4 9z',
 };
 const ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 function drawerHTML() {
@@ -422,6 +423,7 @@ function drawerHTML() {
       ${link('settings', 'settings', 'الإعدادات')}
       ${Remote.on && CONFIG.telegramBot ? (tgNeed ? `<button class="ditem" data-act="tgLink">${ico('tg')}<span class="grow">ربط تيليجرام</span><i class="dot"></i></button>` : `<a href="#settings" class="ditem">${ico('tg')}<span class="grow">تيليجرام</span><span class="small muted">${tgState.linked ? 'مربوط ✅' : ''}</span></a>`) : ''}
       ${link('about', 'about', 'عن مَثَانِي')}
+      <a href="athar/" class="ditem">${ico('athar')}<span class="grow">تواصل معنا · مجموعات أثر</span></a>
     </div>`;
 }
 function renderDrawer() { const d = $('#drawer'); if (!d.hidden) d.innerHTML = drawerHTML(); }
