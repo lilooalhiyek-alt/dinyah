@@ -143,17 +143,28 @@ button{cursor:pointer;border:0;background:none;touch-action:manipulation}
 .opt[aria-checked="true"]{border-color:var(--deep);background:#e3efe9}
 .opt[aria-checked="true"]::before{border-color:var(--deep);background:radial-gradient(circle,var(--deep) 0 45%,#fff 50%)}
 .opt[disabled]{cursor:default}
-.opt .tag{flex:none;margin-inline-start:auto;align-self:center;font:700 calc(13px*var(--fs))/1 var(--body);padding:6px 10px;border-radius:999px;white-space:nowrap}
+.opt .tag{flex:none;margin-inline-start:auto;align-self:center;font:700 calc(15px*var(--fs))/1.2 var(--body);padding:8px 12px;border-radius:999px;white-space:nowrap}
+.opt.his,.opt.mine{flex-wrap:wrap}
+.opt.his .tag,.opt.mine .tag{order:-1;flex-basis:100%;text-align:center;margin:0 0 4px}
 .opt.his{border-color:var(--gold);background:#fbf3dc}
 .opt.his .tag{background:var(--gold);color:#241a05}
 .opt.mine .tag{background:#dfe5e1;color:#40534d}
 .sheet .btn{margin-top:6px;background:var(--deep);color:#fff}
 .ruling{margin-top:16px;background:linear-gradient(180deg,#123833,#0d2523);border:1px solid var(--line);border-top:3px solid var(--gold);border-radius:20px;padding:22px 20px;display:flex;flex-direction:column;gap:12px}
-.ruling .match{font:700 calc(17px*var(--fs))/1.4 var(--body);color:var(--mist)}
+.ruling .match{font:700 calc(20px*var(--fs))/1.5 var(--body);color:var(--mist)}
 .ruling .match.ok{color:var(--gold)}
 .ruling h3{font-size:calc(26px*var(--fs));color:#fff}
 #rBody,#rExtra{display:flex;flex-direction:column;gap:12px}
 .n{color:#e2eae6}
+.cmp{display:flex;flex-direction:column;gap:8px}
+.cmp .row{border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;line-height:1.7}
+.cmp .row b{font-size:calc(17px*var(--fs))}
+.cmp .mine{background:rgba(255,255,255,.06);color:#e2eae6}.cmp .mine b{color:var(--mist)}
+.cmp .his{background:rgba(224,169,63,.14);box-shadow:inset 0 0 0 1.5px var(--gold);color:#fff}.cmp .his b{color:var(--gold)}
+.cmp.same .mine{display:none}
+.why{display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line);padding-top:14px}
+.why[hidden]{display:none!important}
+.why h3{font-size:calc(22px*var(--fs));color:#fff}
 .plain{background:rgba(255,255,255,.06);border-radius:14px;padding:14px 16px;color:#f2f5f3}
 .plain b{display:block;color:var(--glow);margin-bottom:2px;font-size:calc(15px*var(--fs))}
 .wajh{background:linear-gradient(150deg,#f6d98b 0%,#e0a93f 55%,#c98f2a 100%);border-radius:18px;padding:18px 18px 14px;color:#241a05;box-shadow:0 14px 30px -14px rgba(224,169,63,.7);display:flex;flex-direction:column;gap:6px}
@@ -193,12 +204,19 @@ button.pen:hover{box-shadow:inset 0 0 0 1.5px var(--gold)}
   </article>
   <section class="ruling" id="ruling" hidden aria-live="polite">
     <p class="match" id="rMatch"></p>
-    <h3>حكم أمير المؤمنين (ع)</h3>
-    <div id="rBody"></div>
-    <div id="rExtra"></div>
-    <p class="plain"><b>المعنى ببساطة</b><span id="rPlain"></span></p>
-    <div class="wajh"><b>وجه العدل</b><span id="rWajh"></span><small id="rSrc"></small></div>
-    <button class="btn" id="nextBtn" type="button">القضية التالية</button>
+    <div class="cmp">
+      <div class="row mine"><b>حكمك</b><span id="cmpMine"></span></div>
+      <div class="row his"><b>حكم أمير المؤمنين (ع)</b><span id="cmpHis"></span></div>
+    </div>
+    <button class="btn" id="whyBtn" type="button" aria-expanded="false" aria-controls="why">لماذا حكم بهذا؟ اعرف السبب</button>
+    <div id="why" class="why" hidden>
+      <h3>نصّ الحكم</h3>
+      <div id="rBody"></div>
+      <div id="rExtra"></div>
+      <p class="plain"><b>المعنى ببساطة</b><span id="rPlain"></span></p>
+      <div class="wajh"><b>وجه العدل</b><span id="rWajh"></span><small id="rSrc"></small></div>
+    </div>
+    <button class="btn quiet" id="nextBtn" type="button">القضية التالية</button>
   </section>
 </section>
 
@@ -657,11 +675,15 @@ function reveal(scroll){
   var i=S.step,c=CASES[i],a=S.ans[i];
   [].forEach.call($('cOpts').children,function(b){
     var k=+b.dataset.k;b.disabled=true;b.setAttribute('aria-checked',k===a.pick?'true':'false');
-    if(c.options[k].ok){b.classList.add('his');b.appendChild(el('span','tag',a.ok?'حكمك وحكمه':'حكمه'))}
+    if(c.options[k].ok){b.classList.add('his');b.appendChild(el('span','tag',a.ok?'حكمك وحكم الإمام (ع)':'حكم الإمام (ع)'))}
     else if(k===a.pick){b.classList.add('mine');b.appendChild(el('span','tag','حكمك'))}
   });
   $('fixBtn').hidden=true;steps();
-  var m=$('rMatch');m.textContent=a.ok?'حكمك وافق حكمه':'حكمك مختلف عن حكمه، وهذا سببه:';m.className='match'+(a.ok?' ok':'');
+  var m=$('rMatch');m.textContent=a.ok?'أحسنت، حكمك وافق حكم الإمام (ع)':'حكمك مختلف عن حكم الإمام (ع)';m.className='match'+(a.ok?' ok':'');
+  var his=c.options.filter(function(o){return o.ok})[0].t;
+  $('cmpMine').textContent=c.options[a.pick].t;$('cmpHis').textContent=his;
+  $('cmpMine').closest('.cmp').classList.toggle('same',a.ok);
+  $('why').hidden=true;$('whyBtn').hidden=false;$('whyBtn').setAttribute('aria-expanded','false');
   parts(c.ruling,$('rBody'));
   var ex=$('rExtra');ex.textContent='';if(c.extra==='herd')herd(ex);
   $('rPlain').textContent=c.plain||'';$('rWajh').textContent=c.wajh;$('rSrc').textContent='المصدر: '+c.src;
@@ -670,6 +692,10 @@ function reveal(scroll){
   var sc=$('caseScale');sc.classList.remove('sway');tilt(sc,a.ok?0:11);
   if(scroll){var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;$('ruling').scrollIntoView({behavior:calm?'auto':'smooth',block:'start'})}
 }
+$('whyBtn').addEventListener('click',function(){
+  $('why').hidden=false;this.hidden=true;this.setAttribute('aria-expanded','true');
+  var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;$('why').scrollIntoView({behavior:calm?'auto':'smooth',block:'start'});
+});
 $('nextBtn').addEventListener('click',function(){
   if(!S.ans[S.step])return;
   if(S.step>=N-1){S.step=N;S.t1=Date.now();store();renderEval(true)}
@@ -731,7 +757,7 @@ $('reviewBtn').addEventListener('click',function(){
     var a=S.ans[i],li=el('li');li.appendChild(el('h3','','القضية '+ORD[i]+': '+c.title));
     var his=c.options.filter(function(o){return o.ok})[0].t;
     if(a)li.appendChild(el('p','','حكمك: '+c.options[a.pick].t));
-    li.appendChild(el('p','','حكمه (ع): '+his));li.appendChild(el('p','s',c.src));ol.appendChild(li);
+    li.appendChild(el('p','','حكم الإمام (ع): '+his));li.appendChild(el('p','s',c.src));ol.appendChild(li);
   });
   $('review').hidden=false;$('revClose').focus();
 });
