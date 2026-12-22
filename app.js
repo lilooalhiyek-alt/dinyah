@@ -215,8 +215,15 @@ const netErr = () => toast('تعذّر الاتصال بالخادم. تأكدي
 /* ---------- بيانات القرآن ---------- */
 let Q = null, TJ = null;
 async function loadQuran() {
-  const r = await fetch('data/quran.json');
-  const d = await r.json();
+  let d;
+  try { const r = await fetch('data/quran.json'); if (!r.ok) throw new Error(r.status); d = await r.json(); }
+  catch {
+    /* نسخة المصحف المخزّنة في الجهاز قد تكون ناقصة أو تالفة: تُحذف ويُعاد تنزيله من الشبكة مباشرة */
+    try { for (const k of await caches.keys()) { const c = await caches.open(k); for (const q of await c.keys()) if (/data\/quran\.json/.test(q.url)) await c.delete(q); } } catch { /* */ }
+    const r = await fetch('data/quran.json?fresh=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    d = await r.json();
+  }
   const pages = {}, juz = {};
   d.surahs.forEach((s) => s.a.forEach((_, i) => {
     const p = s.p[i], j = s.j[i];
@@ -2832,7 +2839,7 @@ ROUTES.lesson = renderLesson;
 /* ---------- التشغيل ---------- */
 applyLook();
 (async () => {
-  try { await loadQuran(); } catch { view('<div class="empty">تعذّر تحميل المصحف. تأكدي من الاتصال ثم حدّثي الصفحة.</div>'); return; }
+  try { await loadQuran(); } catch { view('<div class="empty">تعذّر تحميل المصحف. تأكدي من الاتصال بالإنترنت ثم اضغطي «حاولي مرة أخرى».<br><br><button class="btn" onclick="location.reload()">حاولي مرة أخرى</button></div>'); return; }
   if (await Remote.ping()) {
     Remote.on = true;
     const saved = LS.get('state_r', null), look = S.settings;
