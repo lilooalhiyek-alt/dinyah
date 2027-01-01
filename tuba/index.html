@@ -510,7 +510,7 @@ function bindNisf(root,re){
 function nisfSheet(){open(nisfHTML()+'<button class="btn ghost" id="cls" style="margin-top:12px">إغلاق</button>');bindNisf(pane,nisfSheet);$('#cls').onclick=close}
 function renderToday(){
  const typed=$('#ahdIn');const keep=typed&&typed.value;
- $('#special').innerHTML=cards(cur).map(c=>`<div class="special"><b>${esc(c[0])}</b>${esc(c[1])}${acts(c[2])}</div>`).join('');
+ $('#special').innerHTML=(!before&&cur===T&&T>=28?`<div class="special" style="background:linear-gradient(120deg,#170b28,#5a2f72);color:#fff"><b>${after?'أهلًا بشهر رمضان':'رمضان على الأبواب'}</b>من تعلّق بأغصان طوبى في شعبان، يُفتح له باب الريّان في رمضان. أكمل معنا في تطبيق «الريّان».<div class="row" style="margin-top:10px"><a class="btn gold" href="../rayyan/">انتقل إلى الريّان</a></div></div>`:'')+cards(cur).map(c=>`<div class="special"><b>${esc(c[0])}</b>${esc(c[1])}${acts(c[2])}</div>`).join('');
  const o=occNow();
  $('#nisfBox').innerHTML=o===15?nisfHTML()+`<div class="special"><b>متباركين بالمولد</b>هنّئ أهلك وأرحامك بمولد صاحب الزمان (عج).${acts([['#15','التهاني'],['bid','صلاة الليلة البيضاء']])}</div>`:'';
  if(o===15){if(keep)$('#ahdIn').value=keep;bindNisf($('#nisfBox'),all)}
