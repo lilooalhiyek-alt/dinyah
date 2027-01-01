@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>طوبى</title>
+<meta name="description" content="طوبى: أعمال شهر شعبان اليومية ومواليد أهل البيت (ع) وبرنامج ليلة النصف، مع الصلوات والمناجاة الشعبانية.">
+<meta name="theme-color" content="#121839">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="طوبى">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="طوبى — أعمال شعبان">
+<meta property="og:description" content="كل عمل في شعبان غصنٌ تتعلّق به من شجرة طوبى">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ea,#0c1022);--card:light-dark(#fffefb,#151b38);--ink:light-dark(#1a2044,#eef0fa);--mute:light-dark(#5a6080,#a9afcc);--line:light-dark(#dedccf,#2b3460);--deep:#27336e;--sky:#121839;--sage:light-dark(#e6e9f5,#202850);--gold:#e0a93f;--leaf:#2f8a6b;--lf:light-dark(#22735a,#7fd0b1)}
+:root{--fs:1;--fh:1}:root[data-fs="2"]{--fs:1.2;--fh:1.1}:root[data-fs="3"]{--fs:1.4;--fh:1.2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;touch-action:manipulation}
+/* زر العدّاد: بلا تكبير حتى لو نُقر بإبهامين معًا */
+#tap,#tap *{touch-action:pan-x pan-y}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:calc(16px*var(--fs))/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+h1,h2,h3{font-family:"Reem Kufi","IBM Plex Sans Arabic",sans-serif;line-height:1.1;margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:640px;margin:0 auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:18px;margin-top:14px}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;background:var(--deep);color:#fff;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn.ghost{background:var(--sage);color:var(--ink)}
+.btn.gold{background:var(--gold);color:#2a1d05}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mute{color:var(--mute)}
+.lbl{font-size:calc(14px*var(--fs));font-weight:600;color:var(--lf)}
+input,textarea,select{width:100%;font-size:calc(16px*var(--fs));padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--sage);border-radius:18px;padding:5px;margin-top:8px}
+.seg button{min-height:48px;border-radius:14px;font-weight:600;line-height:1.3;padding:4px}
+.seg button[aria-pressed=true]{background:var(--deep);color:#fff}
+</style>
+<script>
+// المظهر: حجم الخط واللون. يُطبَّق قبل رسم الصفحة، ويُحفظ منفصلًا عن سجل الأعمال.
+window.DISP={k:'tuba-display',v:{fs:'1',th:'auto'},
+ apply(){const r=document.documentElement;r.dataset.fs=this.v.fs;if(this.v.th==='auto')delete r.dataset.theme;else r.dataset.theme=this.v.th},
+ set(a,b){this.v[a]=b;this.apply();try{localStorage.setItem(this.k,JSON.stringify(this.v))}catch(e){}}};
+try{Object.assign(DISP.v,JSON.parse(localStorage.getItem(DISP.k)||localStorage.getItem('asabb-display')))}catch(e){}
+DISP.apply();
+// لا تكبير بالنقر السريع (دبل كليك). التكبير بالإصبعين فقط.
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+</script>
+</head>
+<body>
+
+<style>
+.hero{background:linear-gradient(180deg,var(--sky),var(--deep));color:#f1f6f2;padding:18px 0 24px;border-radius:0 0 34px 34px;transition:background .6s;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:auto -20% -60% -20%;height:90%;background:radial-gradient(closest-side,rgba(224,169,63,.22),transparent);pointer-events:none}
+.top{display:flex;justify-content:space-between;align-items:center}
+.top h1{font-size:calc(30px*var(--fh))}.top h1 small{max-width:30ch}
+.top h1 small{display:block;font:500 calc(14px*var(--fs)) "IBM Plex Sans Arabic";opacity:.75;margin-top:4px}
+.ic{flex:none;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;color:#fff}
+.scene{margin:10px 0 0}
+.scene svg{width:100%;max-width:640px;height:auto;display:block;margin:0 auto}
+.scene{-webkit-mask-image:linear-gradient(#000 84%,transparent);mask-image:linear-gradient(#000 84%,transparent)}
+.deed .tx b{color:var(--ink)}
+.sway{animation:sw 7s ease-in-out infinite alternate}
+@keyframes sw{from{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}
+.grow>*{animation:gr .9s cubic-bezier(.2,.9,.3,1) both}
+@keyframes gr{from{transform:scaleY(.15);opacity:.2}}
+.nisf{margin-top:14px;border-radius:24px;padding:18px 16px;color:#f2f6f1;background:linear-gradient(170deg,#071c2c,#0f5a4b 78%,#3c7a5c)}
+.nisf p{margin:6px 0 0;font-size:calc(15px*var(--fs));opacity:.9}
+.nh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.nh b{font:700 calc(24px*var(--fh)) "Reem Kufi"}.nh span{color:#f3cf7a;font-weight:600}
+.nz{display:flex;width:100%;align-items:center;gap:12px;text-align:start;min-height:60px;padding:10px 4px;border-top:1px solid rgba(255,255,255,.16);color:inherit}
+.nz i{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid #f3cf7a;display:grid;place-items:center;font-style:normal;font-weight:700;color:#0b2a2c}
+.nz.on i{background:#f3cf7a}.nz span{flex:1}.nz b{display:block;font-size:calc(16px*var(--fs))}.nz small{font-size:calc(13.5px*var(--fs));opacity:.82}.nz em{font-style:normal;font-weight:600;font-size:calc(14px*var(--fs));color:#f3cf7a}
+.ahd{margin-top:12px;padding:14px;border-radius:18px;background:rgba(0,0,0,.24)}.ahd b{font:700 calc(20px*var(--fs)) "Reem Kufi";color:#f3cf7a}.ahd textarea{margin-top:10px;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.25);color:#fff}.ahd textarea::placeholder{color:rgba(255,255,255,.65)}
+.mil-card{position:relative;overflow:hidden;color:#fff;border-radius:26px;padding:18px;margin-top:14px}
+.mil-card .lp{position:absolute;inset-inline-end:10px;top:30px;width:74px;height:74px}.mil-card .lp svg{width:100%;height:100%}
+.mil-card h3{font-size:calc(23px*var(--fh));line-height:1.35;margin:10px 0 6px;padding-inline-end:76px;text-wrap:balance}
+.mil-card p{margin:0;font-size:calc(15.5px*var(--fs));line-height:1.75}.mil-card .dt{color:#f6d98f;font-size:calc(14px*var(--fs));margin:8px 0 14px}
+.mt{display:flex;gap:8px;align-items:center;font-weight:600;font-size:calc(14px*var(--fs));color:#f6d98f}.tg{border:1px solid rgba(246,217,143,.5);border-radius:99px;padding:1px 10px}
+.btn.gl{background:rgba(255,255,255,.16)}
+.day{font-size:calc(15px*var(--fs));color:var(--gold);font-weight:600}
+.big{font:700 calc(40px*var(--fh))/1.05 "Reem Kufi",sans-serif;margin:4px 0 10px}
+.bar{height:12px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#f3cf7a);border-radius:9px;transition:width .5s}
+.msg{font-size:calc(15px*var(--fs));opacity:.85;margin-top:10px}
+.past{margin-top:12px;display:flex;gap:8px;align-items:center;font-size:calc(14px*var(--fs));background:rgba(255,255,255,.1);border-radius:14px;padding:8px 12px}
+.past button{color:var(--gold);font-weight:700;min-height:36px}
+.niy{margin-top:14px;background:rgba(255,255,255,.08);border-radius:16px;padding:10px 14px;font-size:calc(15px*var(--fs))}
+</style>
+<header class="hero">
+ <div class="wrap">
+  <div class="top">
+   <h1 style="display:flex;gap:12px;align-items:center"><img src="icons/icon.svg" alt="" width="52" height="52" style="border-radius:14px;flex:none"><span>طوبى<small>شعبان شهر رسول الله (ص)، وكل عمل فيه غصن من شجرة طوبى</small></span></h1>
+   <button class="ic" id="gear" aria-label="الإعدادات"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9.7 4.6V4a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  </div>
+ <div class="scene" id="heroTree"></div>
+ <div class="wrap">
+  <div>
+    <div class="day" id="dayLbl"></div>
+    <div class="big" id="dropLbl"></div>
+    <div class="bar"><i id="bar" style="width:0"></i></div>
+    <div class="msg" id="msg"></div>
+  </div>
+  <div id="pastBox"></div>
+  <div id="niyBox"></div>
+ </div>
+</header>
+
+<style>
+.view{display:none}.view.on{display:block}
+.special{margin-top:14px;border-radius:22px;padding:14px 16px;background:linear-gradient(120deg,#f7e3b5,#efd08a);color:#3a2a08}
+.special b{font-family:"Reem Kufi";font-size:calc(19px*var(--fs));display:block}
+.deed{display:flex;align-items:center;gap:14px;background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:12px 14px;margin-top:10px;width:100%;text-align:start;transition:border-color .2s,background .2s}
+.deed.done{border-color:var(--leaf);background:light-dark(#eef7f2,#173531)}
+.deed .ico{flex:none;width:52px;height:52px;border-radius:16px;background:var(--sage);display:grid;place-items:center;color:var(--deep)}
+:root[data-theme=dark] .deed .ico{color:#9fd6c3}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .deed .ico{color:#9fd6c3}}
+.deed .tx{flex:1}
+.deed b{display:block;font-size:calc(17px*var(--fs))}
+.deed span{font-size:calc(14px*var(--fs));color:var(--mute)}
+.st{flex:none;width:calc(56px*var(--fh));height:calc(56px*var(--fh));border-radius:50%;border:2.5px solid var(--line);display:grid;place-items:center;font-size:calc(12px*var(--fh));font-weight:700;color:var(--lf)}
+.done .st{background:var(--leaf);border-color:var(--leaf);color:#fff}
+.quote{margin-top:16px;border-inline-start:4px solid var(--gold);padding:4px 14px}
+.quote p{font:700 calc(19px*var(--fs))/1.6 "IBM Plex Sans Arabic";margin:4px 0}
+.quote small{color:var(--mute)}
+</style>
+<main class="wrap">
+<section class="view on" id="v-today">
+ <div id="special"></div>
+ <div id="nisfBox"></div>
+ <h2 style="font-size:calc(22px*var(--fs));margin-top:20px">أعمال اليوم</h2>
+ <p class="mute" style="margin:4px 0 0;font-size:calc(15px*var(--fs))">اختر ما تيسّر لك. القليل الدائم يكفي.</p>
+ <div id="deeds"></div>
+ <div class="card">
+  <div class="lbl">نيّة الغد</div>
+  <p class="mute" style="margin:4px 0 10px;font-size:calc(14px*var(--fs))">قبل النوم: اكتب عملًا واحدًا تنويه للغد، يستقبلك به الصباح.</p>
+  <textarea id="niyIn" rows="2" placeholder="مثال: أصوم غدًا وأتصل بخالتي إن شاء الله"></textarea>
+  <div class="row" style="margin-top:10px"><button class="btn" id="niySave">احفظ النيّة</button><span class="mute" id="niyOk" style="font-size:calc(14px*var(--fs))"></span></div>
+ </div>
+ <div class="quote" id="quote"></div>
+</section>
+
+<style>
+.garden{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
+.cell{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px 2px 4px;text-align:center;color:var(--leaf);position:relative}
+.cell svg{width:100%;height:auto;display:block}
+.cell em{font-style:normal;font-size:calc(13px*var(--fh));font-weight:700;color:var(--mute)}
+.cell.today{border:2px solid var(--gold)}
+.cell.fut{opacity:.45}
+.cell.mil{border-color:var(--gold);background:light-dark(#fdf3da,#2b2a3c);opacity:1}
+.cell u{position:absolute;top:2px;inset-inline-start:2px;width:24px;height:24px;text-decoration:none}
+.cell .dot{position:absolute;top:6px;inset-inline-start:6px;width:8px;height:8px;border-radius:50%;background:var(--gold)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px}
+.stat b{font:700 calc(30px*var(--fh))/1 "Reem Kufi";color:var(--deep);display:block}
+:root[data-theme=dark] .stat b{color:var(--gold)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .stat b{color:var(--gold)}}
+.stat span{font-size:calc(14px*var(--fs));color:var(--mute)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:calc(13px*var(--fs));color:var(--mute);margin-top:10px}
+</style>
+<section class="view" id="v-garden">
+ <h2 style="font-size:calc(26px*var(--fh));margin-top:22px">أغصاني</h2>
+ <p class="mute" style="margin:4px 0 0" id="streakLbl"></p>
+ <div class="garden" id="garden"></div>
+ <div class="legend"><span>كلما زاد عملك طال الغصن</span><span>ثمر ذهبي: كل أعمال اليوم</span><span>قنديل: يوم مولد</span></div>
+ <p class="mute" style="font-size:calc(14px*var(--fs))">اضغط أي يوم مضى لتسجّل ما فاتك تسجيله.</p>
+ <h3 style="font-size:calc(20px*var(--fs));margin-top:22px">حصاد الشهر</h3>
+ <div class="stats" id="stats"></div>
+ <div class="card"><div class="lbl">يوم رحمة</div><p style="margin:6px 0 0;font-size:calc(15px*var(--fs))">إذا فاتك يوم كامل، تُغفر غيبة يوم واحد كل أسبوع وتبقى سلسلتك. المهم أن ترجع.</p></div>
+</section>
+
+<style>
+.ringBox{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:12px}
+.pp{width:64px;text-align:center;font-size:calc(12px*var(--fs))}
+.pp i{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 4px;border-radius:50%;border:2.5px dashed var(--line);font:700 calc(20px*var(--fs)) "Reem Kufi";font-style:normal;color:var(--mute)}
+.pp.on i{border:2.5px solid var(--leaf);background:var(--leaf);color:#fff}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-top:10px}
+.chip{flex:none;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);font-size:calc(14px*var(--fs));font-weight:600;background:var(--card)}
+.chip.on{border-color:var(--deep);background:var(--deep);color:#fff}
+.tpl{background:var(--sage);border-radius:16px;padding:12px 14px;margin-top:10px;font-size:calc(15px*var(--fs));white-space:pre-line}
+.person{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.person:first-child{border-top:0}
+.person .nm{flex:1}
+.person .nm b{display:block}
+.person .nm span{font-size:calc(13px*var(--fs));color:var(--mute)}
+.sm{min-height:40px;padding:0 12px;border-radius:999px;background:var(--sage);font-size:calc(13px*var(--fs));font-weight:600}
+.sm.on{background:var(--leaf);color:#fff}
+.x{width:40px;height:40px;border-radius:50%;color:var(--mute)}
+.form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.form .full{grid-column:1/-1}
+</style>
+<section class="view" id="v-wasl">
+ <h2 style="font-size:calc(26px*var(--fh));margin-top:22px">الوصل</h2>
+ <p class="mute" style="margin:4px 0 0" id="waslSub">شعبان شهر المواليد والفرح. شارك فرحتك أهلك وأرحامك.</p>
+
+ <div class="card">
+  <div class="lbl">دائرة وصلي هذا الشهر</div>
+  <p class="mute" style="margin:4px 0 0;font-size:calc(14px*var(--fs))" id="ringTxt"></p>
+  <div class="ringBox" id="ring"></div>
+ </div>
+
+ <div class="card" id="todayWasl"></div>
+
+ <div class="card" id="ghaybCard"></div>
+
+ <div class="card">
+  <div class="lbl">ناسي</div>
+  <div id="people"></div>
+  <form class="form" id="addP">
+   <input id="pName" placeholder="الاسم" required>
+   <input id="pRel" placeholder="القرابة: خالة، صديقة…">
+   <input id="pPhone" class="full" inputmode="tel" placeholder="رقم الجوال (اختياري) للواتساب">
+   <button class="btn full" type="submit">أضف للقائمة</button>
+  </form>
+ </div>
+
+ <div class="card">
+  <div class="lbl">شارك يومك مع رفقتك</div>
+  <p class="mute" style="margin:4px 0 0;font-size:calc(14px*var(--fs))">رسالة قصيرة لمجموعة العائلة أو الصديقات. الاستمرار أسهل مع رفقة.</p>
+  <div class="tpl" id="shareTxt"></div>
+  <div class="row" style="margin-top:10px"><a class="btn" id="shareWa" target="_blank" rel="noopener">أرسل بالواتساب</a><button class="btn ghost" id="shareCopy">نسخ</button></div>
+  <div class="tpl" id="inviteTxt" style="margin-top:14px"></div>
+  <div class="row" style="margin-top:10px"><a class="btn ghost" id="inviteWa" target="_blank" rel="noopener">ادعُ رفيقة تشاركك شعبان</a></div>
+ </div>
+</section>
+
+<style>
+.dua{font:400 calc(23px*var(--fs))/2.05 "Amiri","IBM Plex Sans Arabic",serif}
+.src{font-size:calc(13px*var(--fs));color:var(--mute);margin-top:8px}
+</style>
+<section class="view" id="v-milad">
+ <h2 style="font-size:calc(26px*var(--fh));margin-top:22px">مواليد شعبان</h2>
+ <p class="mute" style="margin:4px 0 0">خمسة أنوار في خمسة عشر يومًا. تبدأ ليلة كل مولد من مغرب اليوم السابق له.</p>
+ <div id="miladList"></div>
+</section>
+<section class="view" id="v-duas">
+ <h2 style="font-size:calc(26px*var(--fh));margin-top:22px">الأدعية والأذكار</h2>
+ <div id="duaList"></div>
+</section>
+</main>
+
+<style>
+nav.tabs{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav.tabs button{min-height:56px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:calc(12px*var(--fh));font-weight:600;color:var(--mute);border-radius:16px}
+nav.tabs button.on{color:var(--deep);background:var(--sage)}
+:root[data-theme=dark] nav.tabs button.on{color:#9fd6c3}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) nav.tabs button.on{color:#9fd6c3}}
+.sheet{position:fixed;inset:0;background:rgba(5,20,18,.55);display:none;align-items:flex-end;z-index:10}
+.sheet.on{display:flex}
+.pane{background:var(--card);width:100%;max-width:640px;margin:0 auto;border-radius:28px 28px 0 0;padding:20px 18px calc(24px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.pane h3{font-size:calc(22px*var(--fs))}
+.tap{width:220px;height:220px;border-radius:50%;margin:20px auto;display:grid;place-items:center;background:var(--deep);color:#fff;font:700 calc(54px*var(--fh))/1 "Reem Kufi";box-shadow:0 0 0 10px var(--sage);user-select:none;-webkit-tap-highlight-color:transparent;transition:transform .08s}
+.tap:active{transform:scale(.96)}
+.tap small{display:block;font:500 calc(15px*var(--fs)) "IBM Plex Sans Arabic";opacity:.8;margin-top:6px}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.tog input[type=checkbox]{width:24px;height:24px;accent-color:var(--deep)}
+.tog input[type=number]{width:90px}
+</style>
+<nav class="tabs" id="tabs">
+ <button data-v="today" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21V11"/><path d="M12 13c-4 0-6-3-6-6 4 0 6 2 6 6zM12 11c0-4 2-6 6-6 0 3-2 6-6 6z"/></svg>اليوم</button>
+ <button data-v="garden"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>أغصاني</button>
+ <button data-v="milad"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2v4M8 6h8l2 4c1.5 4 0 7-3 9H9c-3-2-4.5-5-3-9zM9.500 19h5L12 22z"/><path d="M12 10c2 2 2 4 0 5.500-2-1.500-2-3.500 0-5.500z"/></svg>المواليد</button>
+ <button data-v="wasl"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="16" r="3"/><path d="M10.5 10.5l3 3"/></svg>الوصل</button>
+ <button data-v="duas"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/></svg>الأدعية</button>
+</nav>
+<div class="sheet" id="sheet"><div class="pane" id="pane"></div></div>
+
+<script src="data.js"></script><script>
+{
+const KEY='tuba-shaban-v1';
+let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+S=Object.assign({start:'2027-01-09',on:{},tg:{},days:{},people:[],niy:{}},S||{});
+// أول فتح: ينقل أسماء «ناسي» من «الأصبّ» على الجهاز نفسه
+if(!S.imp){S.imp=1;try{const a=JSON.parse(localStorage.getItem('suqya-rajab-v1'));if(a&&a.people&&a.people.length&&!S.people.length){S.people=a.people;S.impN=a.people.length}}catch(e){}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ar=n=>Number(n).toLocaleString('ar-SA',{useGrouping:false});
+const vib=()=>{try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}};
+
+const I={
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/>',
+ moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+ drop:'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+ star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+ book:'<path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/>',
+ clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+ quran:'<path d="M6 3h11a1 1 0 0 1 1 1v16H7a2 2 0 0 1-2-2V5a2 2 0 0 1 1-2z"/><path d="M5 18a2 2 0 0 1 2-2h11"/><path d="M11.5 7.5l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z"/>',
+ coin:'<circle cx="12" cy="12" r="8"/><path d="M9 12h6M12 9v6"/>',
+ phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/>',
+ heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+ lips:'<path d="M4 12c3-3 5-4 8-2 3-2 5-1 8 2-3 3-5 5-8 5s-5-2-8-5z"/><path d="M4 12h16"/>',
+ pen:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>'
+};
+const ico=k=>`<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">${I[k]}</svg>`;
+
+const X=window.TXT||{};
+// المواليد: لكل مولد ليلته ويومه، ولونه، ورمزه، وتهانيه
+const BIRTH={
+ 3:{k:'husayn',n:'الإمام الحسين (ع)',t:'مولد سيّد الشهداء الإمام الحسين (ع)',b:'سبط رسول الله (ص)، وسيّد شباب أهل الجنة، ومصباح الهدى وسفينة النجاة.',c:['#3d1230','#7c2746'],go:'صُم يومه إن استطعت، واقرأ دعاءه الوارد: «اللهم إني أسألك بحق المولود في هذا اليوم».',
+  m:[['للأهل','متباركين بمولد أبي عبد الله الحسين (ع) 🤍 الله يجعلنا وإياكم من زوّاره في الدنيا، ومن أهل شفاعته في الآخرة.'],['للكبار','متباركين بالمولد يا أغلى الناس. الليلة مولد الحسين (ع)، وما تكمل فرحتها إلا بالسلام عليكم. لا تنسونا من دعواتكم 🤍'],['دعاء','متباركين بمولد سيّد الشهداء (ع). دعيت لكم باسمكم الليلة: الله يقضي حوايجكم بحق هذا المولود، ويفرّح قلوبكم 🤍']]},
+ 4:{k:'abbas',n:'أبو الفضل العباس (ع)',t:'مولد قمر بني هاشم أبي الفضل العباس (ع)',b:'حامل لواء كربلاء، وساقي العطاشى، وباب الحوائج.',c:['#0c2650','#1c568f'],go:'زُره ولو من بُعد، واسقِ اليوم ماءً أو تصدّق به باسمه.',
+  m:[['للأهل','متباركين بمولد قمر بني هاشم أبي الفضل العباس (ع) 🤍 الله يقضي حوايجكم بجاه باب الحوائج.'],['للكبار','متباركين بالمولد. الله يطوّل بأعماركم، ويسقيكم من يد أبي الفضل شربة ما تظمون بعدها أبدًا 🤍'],['دعاء','الليلة مولد باب الحوائج، وذكرت حاجتكم وأنا أدعي. الله يقضيها لكم عاجل غير آجل 🤍']]},
+ 5:{k:'sajjad',n:'الإمام السجّاد (ع)',t:'مولد زين العابدين الإمام عليّ بن الحسين (ع)',b:'سيّد الساجدين، وصاحب الصحيفة السجادية. وعنه تُروى الصلوات الشعبانية التي تقرؤها كل يوم.',c:['#251748','#58409a'],go:'اقرأ الصلوات الشعبانية اليوم وأنت تعلم أنها مروية عنه، وأطِل سجدة واحدة.',
+  m:[['للأهل','متباركين بمولد زين العابدين الإمام السجّاد (ع) 🤍 الله يرزقنا وإياكم حلاوة السجود وطيب الدعاء.'],['للكبار','متباركين بالمولد. الله يتقبّل صلاتكم ودعاكم بحق سيّد الساجدين، ولا يحرمنا من بركتكم 🤍'],['دعاء','متباركين بمولد الإمام السجّاد (ع). دعيت لكم في سجودي الليلة بكل خير تتمنونه 🤍']]},
+ 11:{k:'akbar',n:'عليّ الأكبر (ع)',t:'مولد شبيه رسول الله، عليّ الأكبر (ع)',b:'ابن الإمام الحسين (ع)، وأشبه الناس خَلقًا وخُلقًا ومنطقًا برسول الله (ص).',c:['#40240d','#94601e'],go:'أكثِر من الصلاة على النبي وآله، وادعُ لشباب عائلتك واحدًا واحدًا بأسمائهم.',
+  m:[['للأهل','متباركين بمولد عليّ الأكبر (ع)، أشبه الناس برسول الله (ص) 🤍 الله يحفظ لكم شبابكم، ويقرّ عيونكم فيهم.'],['لأبنائنا','كل عام وأنتم بخير يا فرحة البيت. الليلة مولد عليّ الأكبر (ع)، الله يجعلكم على خُلقه ونوره 🤍'],['دعاء','متباركين بالمولد. دعيت لعيالكم بالاسم الليلة: الله يحفظهم، ويصلحهم، ويفرّحكم فيهم 🤍']]},
+ 15:{k:'nisf',n:'الإمام المهدي (عج)',t:'مولد صاحب الزمان الإمام المهدي (عج)',b:'بقيّة الله في أرضه، الذي يملأ الأرض قسطًا وعدلًا. وُلد عند السَّحَر سنة ٢٥٥ للهجرة في سامراء.',c:['#071c2c','#0f5a4b'],go:'ليلته أفضل الليالي بعد ليلة القدر، ولها في «طوبى» برنامج كامل.',
+  m:[['للأهل','متباركين بمولد صاحب العصر والزمان (عج) 🤍 الله يعجّل فرجه، ويجعلنا وإياكم من أنصاره وأعوانه.'],['للكبار','متباركين بالليلة المباركة. الله يطوّل بأعماركم لين تشوفون الطلعة الرشيدة. لا تنسونا من دعاكم الليلة، فالدعاء فيها ما يُرد 🤍'],['للصديقات','الليلة أفضل ليلة بعد ليلة القدر، وذكرتك فيها. متباركة بمولد إمام زمانك (عج)، وادعي لي وأدعي لك 🤍'],['دعاء','متباركين بالمولد. دعيت لكم الليلة باسمكم: الله يقضي حوايجكم، ويفرّج همومكم، ويفرّح قلوبكم بالفرج الكبير 🤍']]}
+};
+const BK=Object.keys(BIRTH).map(Number);
+const DEEDS=[
+ {id:'sabah',t:'دعاء الصباح',s:'ما شاء الله توجّهًا إلى الله… · صباحًا',k:'read',i:'sun',def:1,body:X.masha},
+ {id:'istig',t:'الاستغفار الأول',s:'أستغفر الله وأسأله التوبة · ٧٠',k:'count',n:70,i:'drop',def:1,body:'أَسْتَغْفِرُ اللهَ وَأَسْأَلُهُ التَّوْبَةَ'},
+ {id:'istig2',t:'الاستغفار الثاني',s:'…الرحمن الرحيم الحيّ القيّوم · ٧٠',k:'count',n:70,i:'drop',def:1,body:'أَسْتَغْفِرُ اللهَ الَّذِي لَا إِلَهَ إِلَّا هُوَ الرَّحْمَنُ الرَّحِيمُ الْحَيُّ الْقَيُّومُ وَأَتُوبُ إِلَيْهِ'},
+ {id:'salat',t:'الصلاة على محمد وآل محمد',s:'شعبان شهر رسول الله (ص) · ٥٠٠',k:'count',n:500,big:1,i:'star',def:1,body:'اَللّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ'},
+ {id:'tahlil',t:'تهليل شعبان',s:'ألف مرة في الشهر',k:'count',n:1000,month:1,i:'star',def:1,body:'لَا إِلَهَ إِلَّا اللهُ، وَلَا نَعْبُدُ إِلَّا إِيَّاهُ، مُخْلِصِينَ لَهُ الدِّينَ وَلَوْ كَرِهَ الْمُشْرِكُونَ'},
+ {id:'sadaqa',t:'الصدقة',s:'ولو بنصف تمرة',k:'check',i:'coin',def:1},
+ {id:'fast',t:'صيام الإثنين والخميس',s:'',k:'check',wk:[1,4],i:'moon',def:1},
+ {id:'zawal',t:'الصلوات الشعبانية',s:'عن الإمام السجّاد (ع) · عند الزوال',k:'read',i:'book',def:1,body:X.salawat},
+ {id:'munajat',t:'المناجاة الشعبانية',s:'مناجاة أمير المؤمنين والأئمة من ولده (ع)',k:'read',i:'heart',def:1,btn:'ناجيتُ',body:X.munajat},
+ {id:'jami',t:'الوِرد الجامع',s:'الحمد والكرسي والسور الأربع، واستغفار ٤٠٠ · كل يوم وليلة',k:'read',i:'quran',def:1,btn:'أتممته',body:'اقرأ ثلاث مرات كلًّا من: الفاتحة، وآية الكرسي، والكافرون، والإخلاص، والفلق، والناس.\nوتقول: سُبْحَانَ اللهِ وَالْحَمْدُ لِلهِ وَلَا إِلَهَ إِلَّا اللهُ وَاللهُ أَكْبَرُ، وَلَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ الْعَلِيِّ الْعَظِيمِ.\nوثلاثًا: اَللّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ.\nوثلاثًا: اَللّهُمَّ اغْفِرْ لِلْمُؤْمِنِينَ وَالْمُؤْمِنَاتِ.\nوأربعمائة مرة: أَسْتَغْفِرُ اللهَ وَأَتُوبُ إِلَيْهِ.\nثوابه: رُوي عن أمير المؤمنين (ع) عن رسول الله (ص) أن من فعل ذلك غفر الله له ذنوبه، وإن كانت عدد قطر الأمطار وورق الأشجار وزبد البحار.'},
+ {id:'masa',t:'دعاء المساء',s:'ما شاء الله توجّهًا إلى الله… · مساءً',k:'read',i:'moon',def:1,body:X.masha},
+ {id:'wasl',t:'صلة رحم',s:'اتصال أو رسالة لقريب',k:'wasl',i:'phone',def:1},
+ {id:'ghayb',t:'دعاء بظهر الغيب',s:'لشخص باسمه، وهو لا يدري',k:'ghayb',i:'heart',def:1},
+ {id:'faraj',t:'دعاء الفرج',s:'اللهم كن لوليّك الحجة بن الحسن…',k:'read',i:'sun',body:X.faraj},
+ {id:'salah',t:'الصلاة أول الوقت',s:'صلّيتُ أوّل ما سمعتُ الأذان',k:'check',i:'clock'},
+ {id:'quran',t:'وِرد القرآن',s:'صفحة واحدة أو أكثر',k:'check',i:'quran'},
+ {id:'hisab',t:'محاسبة قبل النوم',s:'سطر واحد: ماذا أحسنتُ اليوم؟',k:'note',i:'pen'}
+];
+const MF='مفاتيح الجنان';
+const SPEC={
+ awwal:{t:'أعمال غرّة شعبان',b:'١. الصيام، فقد رُوي عن الإمام الصادق (ع) أن من صام أول يوم من شعبان وجبت له الجنة.\n٢. من صلوات الليلة الأولى: اثنتا عشرة ركعة، في كل ركعة الفاتحة مرة والتوحيد إحدى عشرة مرة.\n٣. من أراد صيام الأيام الثلاثة الأولى صلّى في لياليها ركعتين، في كل ركعة الفاتحة مرة والتوحيد إحدى عشرة مرة.\n٤. التعلّق بأغصان طوبى. رُوي عن رسول الله (ص) أن الله يأمر شجرة طوبى في أول يوم من شعبان فتُدني أغصانها من الدنيا، فمن عمل بابًا من الخير تعلّق منها بغصن. وعُدّ من أغصانها: الصلاة، والصيام، والإصلاح بين الناس، والتخفيف عن المعسر، وكفالة اليتيم، وتلاوة القرآن، وعيادة المريض، وبرّ الوالدين.',src:MF},
+ khamis:{t:'أعمال الخميس في شعبان',b:'١. الصيام. رُوي أن السماوات تتزيّن في كل خميس من شعبان، فتقول الملائكة: إلهنا اغفر لصائمه وأجب دعاءه.\n٢. ركعتان: في كل ركعة الفاتحة مرة والتوحيد مائة مرة، فإذا سلّمت فصلِّ على النبي وآله مائة مرة، ليقضي الله لك كل حاجة من أمور دينك ودنياك.',src:MF},
+ husayn:{t:'أعمال مولد الإمام الحسين (ع)',b:'١. صيام اليوم الثالث.\n٢. الدعاء الوارد في هذا اليوم.\n٣. ثم دعاء الإمام الحسين (ع)، وهو آخر دعاء دعا به يوم عاشوراء.',more:[['دعاء اليوم الثالث',X.husayn1],['دعاء الإمام الحسين (ع)',X.husayn2]],src:MF},
+ bid:{t:'الليالي البيض في شعبان',b:'ليلة ١٣: ركعتان، في كل ركعة الفاتحة ويس والملك والتوحيد.\nليلة ١٤: أربع ركعات بالصفة نفسها، بتسليمتين.\nليلة ١٥: ست ركعات بالصفة نفسها، بثلاث تسليمات.\nرُوي عن الإمام الصادق (ع) أن من فعل ذلك حاز فضل الأشهر الثلاثة.',src:MF},
+ akhir:{t:'ختام شعبان',b:'قال الإمام الرضا (ع) لأبي الصلت في آخر جمعة من شعبان أن يتدارك فيما بقي تقصيره فيما مضى. ومن وصيته:\n١. أكثِر من الدعاء والاستغفار وتلاوة القرآن.\n٢. تُب إلى الله من ذنوبك.\n٣. أدِّ كل أمانة في عنقك.\n٤. انزع من قلبك كل حقد على مؤمن.\n٥. أكثِر من هذا الدعاء فيما بقي من الشهر:\nاَللّهُمَّ إِنْ لَمْ تَكُنْ غَفَرْتَ لَنَا فِيمَا مَضَى مِنْ شَعْبَانَ فَاغْفِرْ لَنَا فِيمَا بَقِيَ مِنْهُ.\nورُوي عنه (ع) أن من صام ثلاثة أيام من آخر شعبان ووصلها بشهر رمضان كتب الله له صيام شهرين متتابعين.',src:MF+' · عيون أخبار الرضا (ع)'}
+};
+// برنامج ليلة النصف: كل عمل يرفع الفجر درجة
+const NISF=[
+ {id:'ghusl',t:'الغُسل',s:'يوجب تخفيف الذنوب'},
+ {id:'ziyara',t:'زيارة الإمام الحسين (ع)',s:'أفضل أعمال هذه الليلة',body:'أقلّ ما يُزار به: أن تصعد سطحًا مرتفعًا، فتنظر يمنة ويسرة، ثم ترفع رأسك إلى السماء وتقول:\nاَلسَّلَامُ عَلَيْكَ يَا أَبَا عَبْدِ اللهِ، السَّلَامُ عَلَيْكَ وَرَحْمَةُ اللهِ وَبَرَكَاتُهُ.\nويُرجى لمن زاره بها حيثما كان أن يُكتب له أجر حجة وعمرة.'},
+ {id:'layla',t:'دعاء «بحقّ ليلتنا ومولودها»',s:'بمثابة زيارة للإمام الغائب (عج)',body:X.layla},
+ {id:'rak2',t:'ركعتان بعد العشاء',s:'عن الإمام الصادق (ع)، ومعهما أفضل أدعية الليلة',body:'في الأولى: الفاتحة والكافرون. وفي الثانية: الفاتحة والتوحيد.\nفإذا سلّمت فقل: سُبْحَانَ اللهِ ٣٣ مرة، وَالْحَمْدُ لِلهِ ٣٣ مرة، وَاللهُ أَكْبَرُ ٣٤ مرة، ثم ادعُ:\n'+X.malja+'\nثم اسجد وقل: يَا رَبِّ ٢٠ مرة، يَا اَللهُ ٧ مرات، لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ ٧ مرات، مَا شَاءَ اللهُ ١٠ مرات، لَا قُوَّةَ إِلَّا بِاللهِ ١٠ مرات، ثم صلِّ على النبي وآله، وسَل حاجتك.'},
+ {id:'sadiq',t:'دعاء «اللهم أنت الحيّ القيّوم»',s:'علّمه الإمام الصادق (ع) لهذه الليلة',body:X.sadiq},
+ {id:'nabi',t:'دعاء النبي (ص)',s:'اللهم اقسم لنا من خشيتك…',body:X.nabi},
+ {id:'salawat',t:'الصلوات الشعبانية',s:'تُقرأ في هذه الليلة أيضًا',body:X.salawat},
+ {id:'kumayl',t:'دعاء كميل',s:'وارد في هذه الليلة، اقرأه من مفاتيحك'},
+ {id:'tasbih',t:'التسبيحات الأربع',s:'كل ذكر مائة مرة',body:'تذكر الله بكل واحد من هذه الأذكار مائة مرة:\nسُبْحَانَ اللهِ\nوَالْحَمْدُ لِلهِ\nوَلَا إِلَهَ إِلَّا اللهُ\nوَاللهُ أَكْبَرُ\nليغفر الله لك ما سلف، ويقضي لك حوائج الدنيا والآخرة.'},
+ {id:'arba',t:'أربع ركعات',s:'عن الإمامين الباقر والصادق (ع)',body:'في كل ركعة: الفاتحة والتوحيد مرة. فإذا فرغت فقل:\n'+X.arba},
+ {id:'sahar',t:'دعاء السَّحَر',s:'إلهي تعرّض لك في هذا الليل المتعرّضون…',body:X.taarrad},
+ {id:'faraj',t:'الدعاء بالفرج',s:'ليلةً ونهارًا، هذا عيده',body:X.faraj}
+];
+const QUOTES=[
+ ['«شعبان شهري، من صام يومًا من شهري وجبت له الجنة»','رسول الله (ص) · مفاتيح الجنان'],
+ ['سُئل: ما أفضل ما يُفعل في شعبان؟ قال: «الصدقة والاستغفار»','الإمام الصادق (ع) · مفاتيح الجنان'],
+ ['من استغفر كل يوم من شعبان سبعين مرة، كان كمن استغفر في سائر الشهور سبعين ألف مرة','رواية في فضل الاستغفار · مفاتيح الجنان'],
+ ['«إلهي هب لي كمال الانقطاع إليك»','المناجاة الشعبانية'],
+ ['«أحبُّ الأعمال إلى الله عزّ وجلّ ما داوم عليه العبد وإن قلّ»','الإمام الباقر (ع) · الكافي'],
+ ['«صلةُ الأرحام تُزكّي الأعمال، وتُنمي الأموال، وتدفع البلوى، وتُيسّر الحساب، وتُنسئ في الأجل»','الإمام الباقر (ع) · الكافي']
+];
+const TPL=[
+ ['تهنئة','السلام عليكم، دخل شعبان شهر رسول الله (ص) وجيتوا على بالي أول ناس. الله يجعله عليكم شهر خير وفرح 🤍'],
+ ['اشتياق','اشتقت لصوتك. شعبان شهر المواليد والفرح، وحبيت أبدأه بالسؤال عنك. كيفك وكيف الأهل؟'],
+ ['صفحة جديدة','إن صار بيننا شيء في يوم، فقلبي صافي لك. ودّي ندخل رمضان وقلوبنا بيضا 🤍'],
+ ['دعاء','دعيت لك اليوم باسمك. الله يكتب لك في شعبان كل خير تتمناه، ويبلّغك رمضان وأنت بأحسن حال 🤍']
+];
+const toD=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+// للتجربة على الجهاز المحلي فقط: ?t=2027-01-22T19:00
+const NOWQ=window.PV_T||(location.hostname==='localhost'&&new URLSearchParams(location.search).get('t'));
+const now=()=>NOWQ?new Date(NOWQ):new Date();
+const today0=()=>{const n=now();return new Date(n.getFullYear(),n.getMonth(),n.getDate())};
+const diff=Math.round((today0()-toD(S.start))/864e5)+1;
+const T=Math.min(30,Math.max(1,diff)),before=diff<1,after=diff>30,left=1-diff;
+let cur=T,tpl=0;
+// المولد: من ٥ مساءً (ليلته) إلى آخر يومه
+const occ=()=>{if(after)return 0;const h=now().getHours()>=17,n=before?diff:T;return h&&BIRTH[n+1]?n+1:BIRTH[n]?n:0};
+const occNow=()=>cur===T?occ():0;
+// قبل دخول الشهر: تجربة بلا تسجيل
+const DRAFT={};
+const G=n=>before?(n===1?DRAFT:{}):(S.days[n]||{});
+const R=n=>before?DRAFT:(S.days[n]||(S.days[n]={}));
+const on=()=>DEEDS.filter(d=>S.on[d.id]===undefined?!!d.def:S.on[d.id]);
+if(!S.tw0){S.tw0=T;save()}
+const total=d=>S.tg[d.id]||d.n;
+const sumTo=(d,e)=>{let s=0;for(let n=1;n<=e;n++)s+=G(n)[d.id]||0;return s};
+// مجموع الشهر يُوزَّع على الأيام الباقية حتى يوم ٢٩، وما فات يُعاد توزيعه
+const tgt=(d,n=cur)=>d.month?Math.max(1,Math.ceil((total(d)-sumTo(d,n-1))/Math.max(1,30-n))):total(d);
+const dateOf=n=>{const d=toD(S.start);d.setDate(d.getDate()+n-1);return d};
+const WD=['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'],MO=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const dstr=d=>`${WD[d.getDay()]} ${ar(d.getDate())} ${MO[d.getMonth()]}`;
+const sub=d=>{
+ if(d.wk){const w=dateOf(cur).getDay();return d.wk.includes(w)?`اليوم ${WD[w]}: يقضي الله لصائمه عشرين حاجة للدنيا وعشرين للآخرة`:'اليوم ليس منهما، ولمن صام تطوّعًا غصنٌ زائد'}
+ if(!d.month)return d.s;const s=sumTo(d,30);return s>=total(d)?`أتممت ${ar(total(d))} مرة، تقبّل الله`:`وِرد اليوم ${ar(tgt(d))} · أنجزت ${ar(s)} من ${ar(total(d))}`};
+const onAt=n=>on().filter(d=>(!d.month||n>=S.tw0||G(n)[d.id])&&(!d.wk||d.wk.includes(dateOf(n).getDay())||G(n)[d.id]));
+const done=(d,r,n=cur)=>d.k==='count'?(r[d.id]||0)>=tgt(d,n):d.k==='note'?!!(r[d.id]||'').trim():d.k==='wasl'?(r.wasl||[]).length>0:d.k==='ghayb'?(r.ghayb||[]).length>0:!!r[d.id];
+const drops=n=>{const r=G(n);return onAt(n).filter(d=>done(d,r,n)).length};
+const stage=n=>{const k=drops(n),t=onAt(n).length;return k===0?0:k>=t?4:k/t>=.6?3:k/t>=.3?2:1};
+const gh=n=>n===1?'غصن واحد':n===2?'غصنان':`${ar(n)} ${n<=10?'أغصان':'غصنًا'}`;
+const bgh=n=>n===1?'بغصن واحد':n===2?'بغصنين':'بـ'+gh(n);
+const nz=()=>before?(DRAFT.nisf||(DRAFT.nisf={})):(S.nisf||(S.nisf={}));
+const nk=()=>NISF.filter(x=>nz()[x.id]).length;
+
+// ——— الرسم: أغصان طوبى ———
+const leaf=(x,y,a,z,f)=>`<path d="M0 0C5-5 12-5 17 0 12 5 5 5 0 0z" fill="${f}" transform="translate(${x} ${y}) rotate(${a}) scale(${z})"/>`;
+// قنديل المولد
+const lamp=(x,y,z=1)=>`<g transform="translate(${x} ${y}) scale(${z})"><circle r="17" cy="9" fill="url(#gl)"/><path d="M0-3V1M-4 1H4L6 5Q8 11 4 16H-4Q-8 11-6 5z" fill="#f3c766" stroke="#a87420" stroke-width=".8"/><path d="M0 5Q3 9 0 13Q-3 9 0 5z" fill="#fff8e2"/><path d="M-2.6 16H2.6L0 20z" fill="#a87420"/></g>`;
+// قمر اليوم: هلال أول الشهر، وبدر ليلة النصف
+function moon(n,x,y,r){
+ const a=Math.min(.95,Math.max(.06,(n-.4)/29.5)),w=a<=.5,k=Math.cos(2*Math.PI*a),rx=Math.abs(k)*r;
+ return `<g transform="translate(${x} ${y})"><circle r="${r*2.3}" fill="url(#gl)" opacity=".55"/><circle r="${r}" fill="#fff" opacity=".07"/><path transform="scale(${w?1:-1} 1)" d="M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${rx} ${r} 0 0 ${k>0?0:1} 0 ${-r}z" fill="#fbeec6"/></g>`;
+}
+const ST=[[18,70],[52,38],[97,118],[140,58],[188,150],[231,96],[268,42],[312,126],[342,74],[160,186],[26,164],[300,178],[78,196],[214,60]];
+const by=x=>17+6*Math.sin(x/46)+(x-180)*-.03;
+function scene(o,fresh){
+ const W=360,H=o===15?230:198,ds=onAt(cur),r=G(cur),N=ds.length,k=ds.filter(d=>done(d,r)).length;
+ const order=[...ds.filter(d=>done(d,r)),...ds.filter(d=>!done(d,r))];
+ // توزيع المتدلّي على العرض كله بدل تكديسه في جهة
+ const slots=[...Array(N).keys()].sort((a,b)=>((a*7)%N)-((b*7)%N)||a-b);
+ let g=ST.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${i%3?1:1.6}" fill="#fff" opacity="${i%2?.5:.8}"/>`).join('');
+ if(o===15){
+  const p=nk()/NISF.length,sy=250-p*52;
+  g+=`<g class="dawn"><rect x="-20" y="${120-p*40}" width="400" height="${130+p*40}" fill="url(#dw)" opacity="${.45+p*.55}"/><circle cx="180" cy="${sy}" r="${92+p*30}" fill="url(#sn)"/>${[...Array(13)].map((_,i)=>{const a=(i*15)*Math.PI/180;return `<path d="M${180-Math.cos(a)*46} ${sy-Math.sin(a)*46}L${180-Math.cos(a)*(62+p*46)} ${sy-Math.sin(a)*(62+p*46)}" stroke="#ffe9b8" stroke-width="1.6" opacity="${.25+p*.5}" stroke-linecap="round"/>`}).join('')}<circle cx="180" cy="${sy}" r="36" fill="#fff1cb"/></g>`;
+ }
+ if(!before||o)g+=moon(o||cur,o===15?62:58,o===15?112:142,o===15?17:19);
+ const pts=[...Array(20)].map((_,i)=>{const x=-10+i*20;return `${x} ${by(x).toFixed(1)}`});
+ g+=`<path d="M${pts.join('L')}" fill="none" stroke="#7a5a3a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M${pts.join('L')}" fill="none" stroke="#a98257" stroke-width="2" transform="translate(0 -1.6)"/>`;
+ order.forEach((d,i)=>{
+  const s=slots[i],x=N>1?22+s*(W-44)/(N-1):W/2,y=by(x),ok=i<k,v=(s*37)%50,len=ok?84+v:20+v*.22,bend=(s%2?1:-1)*(ok?9:3),c=ok?['#8fd9b6','#5fb996','#b9ecd0']:['#8fa3b5','#8fa3b5','#8fa3b5'];
+  let b=`<path d="M0 0Q${bend} ${len*.5} 0 ${len}" fill="none" stroke="${ok?'#7ea58a':'#71809a'}" stroke-width="${ok?1.8:1.2}"/>`;
+  const m=ok?Math.floor(len/13):2;
+  for(let j=1;j<=m;j++){const t=j/(m+.4),px=2*(1-t)*t*bend,py=t*len,z=(ok?.72:.5)*(1-.25*t);b+=leaf(px,py,35,z,c[j%3])+leaf(px,py,145,z,c[(j+1)%3])}
+  b+=ok?(o?lamp(0,len+2,.86):`<circle cy="${len+3}" r="8" fill="url(#gl)"/><circle cy="${len+3}" r="3.6" fill="#f3c766"/>`):'';
+  g+=`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" opacity="${ok?1:.5}"><g class="${ok?'sway':''}${fresh===d.id?' grow':''}" style="animation-delay:-${(s*.7).toFixed(1)}s">${b}</g></g>`;
+ });
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${k?`تعلّقت اليوم ${bgh(k)}`:'أغصان طوبى دانية'}"><defs><radialGradient id="gl"><stop offset="0" stop-color="#ffe7a6" stop-opacity=".75"/><stop offset="1" stop-color="#ffe7a6" stop-opacity="0"/></radialGradient><radialGradient id="sn"><stop offset="0" stop-color="#ffdf9a" stop-opacity=".95"/><stop offset="1" stop-color="#f5a76c" stop-opacity="0"/></radialGradient><linearGradient id="dw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e79a6a" stop-opacity="0"/><stop offset="1" stop-color="#f2b27a"/></linearGradient></defs>${g}</svg>`;
+}
+// خلية الشهر: غصن يطول بطول عملك
+function twig(st,b){
+ let g='<path d="M14 12Q50 4 86 12" stroke="#a98257" stroke-width="5" fill="none" stroke-linecap="round"/>';
+ if(!st)g+='<path d="M50 9V24" stroke="currentColor" stroke-width="2" opacity=".35"/>'+leaf(50,22,40,.6,'#9aa6b8')+leaf(50,22,140,.6,'#9aa6b8');
+ else{const L=[0,30,46,60,64][st];[50,...(st>1?[30]:[]),...(st>2?[70]:[])].forEach((x,i)=>{const l=L-i*9;g+=`<path d="M${x} 9V${9+l}" stroke="#5c8f74" stroke-width="2.4"/>`;for(let y=20;y<9+l;y+=11)g+=leaf(x,y,35,.95,'#3f9d7c')+leaf(x,y,145,.95,'#6cc3a0');if(st===4||b)g+=b?lamp(x,11+l,.8):`<circle cx="${x}" cy="${12+l}" r="5" fill="#e0a93f"/>`})}
+ return `<svg viewBox="0 0 100 92" aria-hidden="true"><defs><radialGradient id="gl"><stop offset="0" stop-color="#ffd873" stop-opacity=".7"/><stop offset="1" stop-color="#ffd873" stop-opacity="0"/></radialGradient></defs>${g}</svg>`;
+}
+const lampIco=`<svg viewBox="-20 -12 40 40" aria-hidden="true"><defs><radialGradient id="gl"><stop offset="0" stop-color="#ffe7a6" stop-opacity=".8"/><stop offset="1" stop-color="#ffe7a6" stop-opacity="0"/></radialGradient></defs>${lamp(0,0,1.25)}</svg>`;
+
+function streak(){let s=0,lg=-99;for(let n=T;n>=1;n--){if(drops(n)>0){s++;continue}if(n===T)continue;if(s-lg>=7){lg=s;s++;continue}break}return s}
+let lastFri=30;for(let n=30;n>22;n--)if(dateOf(n).getDay()===5){lastFri=n;break}
+// بطاقات اليوم: [العنوان، النص، [[مفتاح، اسم الزر]…]]
+function cards(n){
+ const out=[],o=n===cur?occNow():(BIRTH[n]?n:0),w=dateOf(n).getDay();
+ if(before&&!o)return[[`بقي ${left===1?'يوم واحد':left===2?'يومان':ar(left)+(left<=10?' أيام':' يومًا')} على شعبان`,'جرّب التطبيق وتعرّف على أعماله. لا يُحفظ شيء من أعمالك قبل أول الشهر، أما أسماء ناسك فتبقى.',[['awwal','أعمال غرّة شعبان'],['@milad','مواليد الشهر']]]];
+ if(after)out.push(['انقضى شعبان','تقبّل الله منك. هذا حصادك في صفحة «أغصاني»، وكل رمضان وأنت أقرب.',[['@garden','حصاد الشهر']]]);
+ if(o&&o!==15){const B=BIRTH[o],nt=o!==n;out.push([(nt?'الليلة ':'اليوم ')+B.t,B.go,[...(SPEC[B.k]?[[B.k,'أعمال المولد']]:[]),...(B.k==='abbas'?[['!abbas','زيارة العباس (ع)']]:B.k==='akbar'?[['!akbar','زيارة عليّ الأكبر (ع)']]:B.k==='sajjad'?[['!zawal','الصلوات الشعبانية']]:[]),['#'+o,'التهاني']]])}
+ if(n===1)out.push(['غرّة شعبان: طوبى تُدني أغصانها','في هذا اليوم تُدني شجرة طوبى أغصانها من الدنيا، فتعلّق بما استطعت.',[['awwal','أعمال اليوم الأول']]]);
+ if(!o&&[2,10].includes(n))out.push([`الليلة ${BIRTH[n+1].t}`,'تبدأ الليلة من الغروب، وتُضاء القناديل في أغصانك.',[['#'+(n+1),'التهاني']]]);
+ if(n===12)out.push(['الليلة أولى الليالي البيض','ركعتان الليلة، وأربع غدًا، وست ليلة النصف.',[['bid','صفة الصلاة']]]);
+ if(n===13)out.push(['الليلة ليلة الرابع عشر','أربع ركعات بتسليمتين، وغدًا الليلة التي ننتظرها.',[['bid','صفة الصلاة']]]);
+ if(n===14&&!o)out.push(['الليلة ليلة النصف من شعبان','أفضل الليالي بعد ليلة القدر، ومولد صاحب الزمان (عج). جهّز نيّتك من الآن، فالبرنامج يُفتح مساءً.',[['@nisf','تعرّف على البرنامج'],['#15','التهاني']]]);
+ if(n===lastFri&&!after)out.push(['آخر جمعة من شعبان','«فتدارك فيما بقي تقصيرك فيما مضى منه» · الإمام الرضا (ع)',[['akhir','وصية الختام']]]);
+ else if(n>=28&&!after)out.push(['أيام الختام','صيام ثلاثة أيام من آخر شعبان ووصلها برمضان: أجر شهرين متتابعين.',[['akhir','وصية الختام']]]);
+ if(w===4&&o!==15&&!after)out.push(['خميس من شعبان','تتزيّن السماوات فيه، ويُدعى للصائم بالمغفرة.',[['khamis','أعمال الخميس']]]);
+ return out;
+}
+const acts=a=>`<div class="row" style="margin-top:10px">${a.map(([k,l],i)=>`<button class="btn" ${k[0]==='@'?`data-go="${k.slice(1)}"`:k[0]==='#'?`data-tb="${k.slice(1)}"`:k[0]==='!'?`data-zi="${k.slice(1)}"`:`data-sp="${k}"`} style="${i?'background:rgba(58,42,8,.13);color:#3a2a08':'background:#3a2a08'}">${l}</button>`).join('')}</div>`;
+
+let heroK='',grown='';
+function renderHero(){
+ const k=drops(cur),t=onAt(cur).length,o=occNow();
+ const sig=[cur,k,o,t,nk()].join();
+ if(sig!==heroK){$('#heroTree').innerHTML=scene(o,grown);heroK=sig;grown=''}
+ const B=BIRTH[o],root=document.documentElement;
+ root.style.setProperty('--deep',B?B.c[1]:'#27336e');root.style.setProperty('--sky',B?B.c[0]:'#121839');
+ $('meta[name=theme-color]').content=B?B.c[0]:'#121839';
+ $('#dayLbl').textContent=before?'شعبان على الأبواب':after?'تمّ شعبان':o?(o!==cur?`ليلة ${ar(o)} من شعبان`:`اليوم ${ar(o)} من شعبان`)+' · '+(o!==cur?'ليلة المولد':'يوم المولد'):`اليوم ${ar(cur)} من شعبان`;
+ $('#dropLbl').textContent=k?`تعلّقت ${bgh(k)}`:B?B.n:'الأغصان دانية';
+ $('#bar').style.width=(t?k/t*100:0)+'%';
+ const sg=stage(cur);
+ $('#msg').textContent=o===15?(nk()?`أنجزت ${ar(nk())} من ${ar(NISF.length)} من برنامج الليلة، والفجر يرتفع مع كل عمل.`:'وُلد عند السَّحَر. كل عمل من برنامج الليلة يرفع الفجر درجة.'):B?(k?'أُضيئت قناديلك لهذا المولد. وكل عمل يُضيء قنديلًا.':'كل عمل اليوم يُضيء قنديلًا في أغصانك.'):['تعلّق بغصن واحد، ولو بالاستغفار.','أمسكت أول الغصن. القليل الدائم أحبّ إلى الله.','أغصانك تتدلّى. واصل، أنت في الطريق.','اخضرّ شعبانك، ما شاء الله.','تعلّقت بأغصانك كلها اليوم. تقبّل الله منك.'][sg];
+ $('#pastBox').innerHTML=cur!==T?`<div class="past">تسجّل الآن ليوم ${ar(cur)} <button id="backT">عودة لليوم</button></div>`:'';
+ const ny=S.niy[cur];
+ $('#niyBox').innerHTML=(ny?`<div class="niy"><b style="color:var(--gold)">نيّتك لهذا اليوم:</b> ${esc(ny)}</div>`:'')+(S.ahd&&!before&&cur>=15?`<div class="niy"><b style="color:var(--gold)">عهدك مع إمام زمانك:</b> ${esc(S.ahd)}</div>`:'');
+ const b=$('#backT');if(b)b.onclick=()=>{cur=T;all()};
+}
+const TICK='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>';
+function nisfHTML(){
+ const z=nz(),k=nk();
+ return `<div class="nisf"><div class="nh"><b>برنامج ليلة النصف</b><span>${ar(k)} من ${ar(NISF.length)}</span></div><p>ليلة لا يُردّ فيها سائل ما لم يسأل معصية. خذ منها ما استطعت، ولو عملًا واحدًا بقلب حاضر.</p><div class="bar" style="margin:10px 0 4px"><i style="width:${k/NISF.length*100}%"></i></div>${NISF.map(x=>`<button class="nz ${z[x.id]?'on':''}" data-nz="${x.id}"><i>${z[x.id]?'✓':''}</i><span><b>${x.t}</b><small>${x.s}</small></span>${x.body?'<em>اقرأ</em>':''}</button>`).join('')}<div class="ahd"><b>عهدي مع إمام زماني</b><p>اكتب شيئًا واحدًا تتركه أو تلتزم به لأجله. يبقى على جهازك وحدك، ويذكّرك به التطبيق كل يوم إلى آخر الشهر.</p><textarea id="ahdIn" rows="2" placeholder="مثال: لا أؤخّر صلاة الفجر">${esc(S.ahd||'')}</textarea><div class="row" style="margin-top:10px"><button class="btn gold" id="ahdSave">أعاهدك</button><span id="ahdOk"></span></div></div></div>`;
+}
+function bindNisf(root,re){
+ root.querySelectorAll('[data-nz]').forEach(b=>b.onclick=()=>{
+  const x=NISF.find(y=>y.id===b.dataset.nz),z=nz();
+  if(!x.body||z[x.id]){z[x.id]=!z[x.id];vib();save();re();return}
+  open(`<h3>${x.t}</h3><p class="mute" style="margin:4px 0 0">${x.s}</p><div class="dua" style="margin-top:10px">${para(x.body)}</div><div class="row" style="margin-top:14px"><button class="btn" id="dm">أتممته</button><button class="btn ghost" id="cls">إغلاق</button></div>`);
+  $('#dm').onclick=()=>{z[x.id]=true;vib();save();close();if(re!==all)re()};$('#cls').onclick=()=>{close();if(re!==all)re()};
+ });
+ const a=root.querySelector('#ahdSave');if(a)a.onclick=()=>{const v=root.querySelector('#ahdIn').value.trim();if(v)S.ahd=v;else delete S.ahd;save();vib();root.querySelector('#ahdOk').textContent=v?'حُفظ عهدك. أعانك الله عليه.':''};
+}
+function nisfSheet(){open(nisfHTML()+'<button class="btn ghost" id="cls" style="margin-top:12px">إغلاق</button>');bindNisf(pane,nisfSheet);$('#cls').onclick=close}
+function renderToday(){
+ const typed=$('#ahdIn');const keep=typed&&typed.value;
+ $('#special').innerHTML=cards(cur).map(c=>`<div class="special"><b>${esc(c[0])}</b>${esc(c[1])}${acts(c[2])}</div>`).join('');
+ const o=occNow();
+ $('#nisfBox').innerHTML=o===15?nisfHTML()+`<div class="special"><b>متباركين بالمولد</b>هنّئ أهلك وأرحامك بمولد صاحب الزمان (عج).${acts([['#15','التهاني'],['bid','صلاة الليلة البيضاء']])}</div>`:'';
+ if(o===15){if(keep)$('#ahdIn').value=keep;bindNisf($('#nisfBox'),all)}
+ const r=R(cur);
+ $('#deeds').innerHTML=on().map(d=>{
+  const ok=done(d,r);let s=ok?TICK:'';
+  if(!ok&&d.k==='count')s=`${ar(r[d.id]||0)}/${ar(tgt(d))}`;
+  if(!ok&&d.k==='read')s='اقرأ';
+  if(!ok&&(d.k==='wasl'||d.k==='ghayb'))s='صِل';
+  if(!ok&&d.k==='note')s='اكتب';
+  return `<button class="deed ${ok?'done':''}" data-d="${d.id}"><span class="ico">${ico(d.i)}</span><span class="tx"><b>${d.t}</b><span>${sub(d)}</span></span><span class="st">${s}</span></button>`;
+ }).join('');
+ if(document.activeElement!==$('#niyIn'))$('#niyIn').value=S.niy[cur+1]||'';$('#niyOk').textContent='';
+ const q=QUOTES[(cur-1)%QUOTES.length];
+ $('#quote').innerHTML=`<div class="lbl">زاد اليوم</div><p>${q[0]}</p><small>${q[1]}</small>`;
+}
+$('#deeds').onclick=e=>{
+ const b=e.target.closest('[data-d]');if(!b)return;
+ const d=DEEDS.find(x=>x.id===b.dataset.d),r=R(cur);grown=d.id;
+ if(d.k==='check'){r[d.id]=!r[d.id];vib();save();all()}
+ else if(d.k==='count')counter(d);
+ else if(d.k==='read')readSheet(d);
+ else if(d.k==='note')note(d);
+ else go('wasl');
+};
+$('#niySave').onclick=()=>{const v=$('#niyIn').value.trim();if(v)S.niy[cur+1]=v;else delete S.niy[cur+1];save();$('#niyOk').textContent=v?'حُفظت، وستجدها غدًا.':''};
+
+function renderGarden(){
+ const s=streak();
+ $('#streakLbl').textContent=s?`سلسلة استمرارك: ${s===1?'يوم واحد':s===2?'يومان متتاليان':ar(s)+(s<=10?' أيام متتالية':' يومًا متتاليًا')}`:'ابدأ سلسلتك اليوم.';
+ $('#garden').innerHTML=Array.from({length:30},(_,i)=>{const n=i+1,f=n>T||before;return `<button class="cell ${n===T&&!before&&!after?'today':''} ${f?'fut':''} ${BIRTH[n]?'mil':''}" data-n="${n}" ${f?'disabled':''} aria-label="يوم ${n}${BIRTH[n]?'، '+BIRTH[n].t:''}">${twig(f?0:stage(n),BIRTH[n])}<em>${ar(n)}</em>${BIRTH[n]?`<u>${lampIco}</u>`:''}</button>`}).join('');
+ let ist=0,sl=0,fast=0,full=0,ppl=new Set(),gy=0;
+ for(let n=1;n<=30;n++){const r=G(n);ist+=(r.istig||0)+(r.istig2||0);sl+=r.salat||0;if(r.fast)fast++;if(!before&&stage(n)===4)full++;(r.wasl||[]).forEach(x=>ppl.add(x));gy+=(r.ghayb||[]).length}
+ $('#stats').innerHTML=[[ist,'استغفارة'],[sl,'صلاة على محمد وآله'],[fast,'يوم صيام'],[full,'يوم اكتملت أغصانه'],[ppl.size,'شخص وصلته'],[gy,'دعوة بظهر الغيب']].map(([v,l])=>`<div class="stat"><b>${ar(v)}</b><span>${l}</span></div>`).join('');
+}
+$('#garden').onclick=e=>{const b=e.target.closest('[data-n]');if(!b||b.disabled)return;cur=+b.dataset.n;tpl=0;go('today')};
+
+function renderMilad(){
+ const o=occ();
+ $('#miladList').innerHTML=BK.map(n=>{
+  const B=BIRTH[n],d=dateOf(n),e=dateOf(n-1),rem=Math.round((d-today0())/864e5),st=o===n?(now()<d?'الليلة':'اليوم'):rem<0?'مضى':rem===1?'غدًا':rem===2?'بعد يومين':`بعد ${ar(rem)} ${rem<=10?'أيام':'يومًا'}`;
+  return `<article class="mil-card" style="background:linear-gradient(150deg,${B.c[0]},${B.c[1]})"><div class="lp">${lampIco}</div><div class="mt"><span>${ar(n)} شعبان</span><span class="tg">${st}</span></div><h3>${B.t}</h3><p>${B.b}</p><p class="dt">ليلته مساء ${dstr(e)}، ويومه ${dstr(d)}</p><div class="row">${n===15?'<button class="btn gold" data-go="nisf">برنامج الليلة</button>':SPEC[B.k]?`<button class="btn gold" data-sp="${B.k}">أعمال المولد</button>`:`<button class="btn gold" data-zi="${B.k==='sajjad'?'zawal':B.k}">${B.k==='sajjad'?'الصلوات الشعبانية':'زيارته'}</button>`}<button class="btn gl" data-tb="${n}">التهاني</button></div></article>`}).join('');
+}
+// التهاني: اختيار رسالة ثم إرسال أو نسخ
+function tabrik(n){
+ const B=BIRTH[n];let i=0;
+ const draw=()=>{open(`<h3>التهاني</h3><p class="mute" style="margin:4px 0 0">${B.t}</p><div class="chips">${B.m.map((x,j)=>`<button class="chip ${j===i?'on':''}" data-j="${j}">${x[0]}</button>`).join('')}</div><div class="tpl">${esc(B.m[i][1])}</div><div class="row" style="margin-top:12px"><a class="btn" target="_blank" rel="noopener" href="${esc(wa('',B.m[i][1]))}">أرسل بالواتساب</a><button class="btn ghost" id="cp">نسخ</button><button class="btn ghost" id="cls">إغلاق</button></div>`);
+  pane.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{i=+b.dataset.j;draw()});
+  $('#cp').onclick=async e=>{try{await navigator.clipboard.writeText(B.m[i][1]);e.target.textContent='نُسخت ✓'}catch(x){e.target.textContent='انسخها يدويًا'}};$('#cls').onclick=close};
+ draw();
+}
+const ZI={abbas:['زيارة أبي الفضل العباس (ع)',X.ziyaraAbbas],akbar:['زيارة عليّ الأكبر (ع)',X.ziyaraAkbar],zawal:['الصلوات الشعبانية',X.salawat]};
+function ziSheet(k){open(`<h3>${ZI[k][0]}</h3><div class="dua" style="margin-top:10px">${para(ZI[k][1])}</div><button class="btn ghost" id="cls" style="margin-top:12px">إغلاق</button>`);$('#cls').onclick=close}
+
+const lastC=id=>{let l=0;for(let n=1;n<=30;n++)if((G(n).wasl||[]).includes(id))l=n;return l};
+const LINK='https://lilooalhiyek-alt.github.io/dinyah/tuba/';
+const phone=p=>{let d=(p||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('05'))d='966'+d.slice(1);else if(d.length===9&&d[0]==='5')d='966'+d;return d};
+const wa=(p,t)=>`https://wa.me/${phone(p)}?text=${encodeURIComponent(t)}`;
+function renderWasl(){
+ const P=S.people,r=R(cur);
+ const reached=P.filter(p=>lastC(p.id));
+ $('#ringTxt').textContent=P.length?`وصلت ${ar(reached.length)} من ${ar(P.length)} هذا الشهر. هدفك: كل الدائرة قبل أن يهلّ رمضان.`:'أضف ناسك في القائمة أدناه، وكلما وصلت أحدًا أضاءت دائرته.';
+ $('#ring').innerHTML=P.map(p=>`<div class="pp ${lastC(p.id)?'on':''}"><i>${esc([...p.name.trim()][0]||'·')}</i>${esc(p.name)}</div>`).join('');
+ const sug=[...P].sort((a,b)=>lastC(a.id)-lastC(b.id))[0];
+ const mw=occNow(),tp=mw?BIRTH[mw].m:TPL;if(tpl>=tp.length)tpl=0;const msg=tp[tpl][1];
+ // أثناء المولد: كل من هُنّئ ليلته أو يومه يُحسب، ويتقدّم الاسم التالي
+ const hp=mw?P.filter(p=>lastC(p.id)>=(mw===cur?mw-1:cur)).length:0,all1=mw&&P.length&&hp===P.length;
+ $('#waslSub').textContent=mw?'هنّئ أهلك وأرحامك: '+BIRTH[mw].t+'.':'شعبان شهر المواليد والفرح. شارك فرحتك أهلك وأرحامك.';
+ $('#todayWasl').innerHTML=`<div class="lbl">${mw?'تهاني المولد':'وصل اليوم'}</div>
+ ${mw&&P.length?`<p class="mute" style="margin:4px 0 0;font-size:calc(14px*var(--fs))">${all1?'هنّأت ناسك كلهم، تقبّل الله.':`هنّأت ${ar(hp)} من ${ar(P.length)}`}</p>`:''}
+ ${sug?`<h3 style="font-size:calc(24px*var(--fs));margin-top:6px">${esc(sug.name)}</h3><p class="mute" style="margin:2px 0 0;font-size:calc(14px*var(--fs))">${esc(sug.rel||'')} ${lastC(sug.id)?'· آخر وصل يوم '+ar(lastC(sug.id)):'· لم تصله هذا الشهر بعد'}</p>`:'<p class="mute" style="margin:6px 0 0">أضف أول شخص من القائمة أدناه.</p>'}
+ <div class="chips">${tp.map((x,i)=>`<button class="chip ${i===tpl?'on':''}" data-t="${i}">${x[0]}</button>`).join('')}</div>
+ <div class="tpl">${esc(msg)}</div>
+ <div class="row" style="margin-top:10px">${sug?`<a class="btn" target="_blank" rel="noopener" href="${esc(wa(sug.phone,msg))}">أرسل لـ${esc(sug.name)}</a><button class="btn ghost" data-w="${sug.id}">${(r.wasl||[]).includes(sug.id)?(mw?'تمت التهنئة ✓':'تم الوصل ✓'):(mw?'تمت التهنئة':'اتصلت / وصلته')}</button>`:`<a class="btn" target="_blank" rel="noopener" href="${esc(wa('',msg))}">اختر من الواتساب</a>`}${mw?'<button class="btn ghost" id="mwCopy">نسخ التهنئة</button>':''}</div>`;
+ if(mw)$('#mwCopy').onclick=async e=>{try{await navigator.clipboard.writeText(msg);e.target.textContent='نُسخت ✓'}catch(x){e.target.textContent='انسخ يدويًا'}};
+ const gp=P.length?P[(cur-1)%P.length]:null,gd=gp&&(r.ghayb||[]).includes(gp.id);
+ $('#ghaybCard').innerHTML=`<div class="lbl">دعاء بظهر الغيب</div>
+ ${gp?`<p style="margin:6px 0 0">اسم اليوم: <b style="font-size:calc(20px*var(--fs))">${esc(gp.name)}</b></p><div class="tpl">اللهم اقضِ حاجته، واشرح صدره، واكتب له في شعبان خير ما قسمتَ لعبادك الصالحين، واصرف عنه كل سوء.</div>
+ <div class="row" style="margin-top:10px"><button class="btn ${gd?'ghost':''}" data-g="${gp.id}">${gd?'دعوت ✓':'دعوت له'}</button>${gd?`<a class="btn ghost" target="_blank" rel="noopener" href="${esc(wa(gp.phone,TPL[3][1]))}">فرّحه برسالة (اختياري)</a>`:''}</div>`:'<p class="mute" style="margin:6px 0 0">يظهر لك كل يوم اسم من قائمتك، تدعو له وهو لا يدري.</p>'}
+ <p class="src">«دعاء المرء لأخيه بظهر الغيب يُدِرّ الرزق، ويدفع المكروه» · الإمام الباقر (ع)</p>`;
+ $('#people').innerHTML=P.length?(S.impN?`<p class="mute" style="margin:4px 0 6px;font-size:calc(14px*var(--fs))">نُقلت أسماء ناسك من «الأصبّ» على هذا الجهاز.</p>`:'')+P.map(p=>{const w=(r.wasl||[]).includes(p.id),g=(r.ghayb||[]).includes(p.id);return `<div class="person"><div class="nm"><b>${esc(p.name)}</b><span>${esc(p.rel||'')}${lastC(p.id)?' · آخر وصل يوم '+ar(lastC(p.id)):''}</span></div><button class="sm ${w?'on':''}" data-w="${p.id}">وصلته</button><button class="sm ${g?'on':''}" data-g="${p.id}">دعوت</button><button class="x" data-x="${p.id}" aria-label="حذف">✕</button></div>`}).join(''):'<p class="mute" style="margin:6px 0 0;font-size:calc(14px*var(--fs))">أمثلة: أمي، خالتي، صديقة الطفولة، جارة قديمة.</p>';
+ const k=drops(T),s=streak();
+ const sh=`طوبى · اليوم ${ar(T)} من شعبان\n🌿 تعلّقت اليوم ${k?bgh(k):'بنيّة صادقة'}\n🔗 سلسلة الاستمرار: ${ar(s)}\n«أحبّ الأعمال إلى الله ما داوم عليه العبد وإن قلّ»\nمين معي بكرة؟\n${LINK}`;
+ $('#shareTxt').textContent=sh;$('#shareWa').href=wa('',sh);
+ const inv=`أبغاك رفيقتي في شعبان 🤍\nكل عمل نسويه غصن من شجرة طوبى: استغفار، صلوات، صلة رحم، دعاء لبعض بظهر الغيب.\nوليالي المواليد لها تهانيها، وليلة النصف لها برنامج كامل.\n${LINK}`;
+ $('#inviteTxt').textContent=inv;$('#inviteWa').href=wa('',inv);
+}
+$('#v-wasl').onclick=e=>{
+ const t=e.target.closest('[data-t],[data-w],[data-g],[data-x]');if(!t)return;
+ const r=R(cur),tog=(k,id)=>{r[k]=r[k]||[];r[k]=r[k].includes(id)?r[k].filter(x=>x!==id):[...r[k],id];vib()};
+ if(t.dataset.t)tpl=+t.dataset.t;
+ if(t.dataset.w)tog('wasl',t.dataset.w);
+ if(t.dataset.g)tog('ghayb',t.dataset.g);
+ if(t.dataset.x){S.people=S.people.filter(p=>p.id!==t.dataset.x)}
+ save();all();
+};
+$('#shareCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#shareTxt').textContent);$('#shareCopy').textContent='نُسخ ✓'}catch(e){$('#shareCopy').textContent='انسخ يدويًا'}};
+$('#addP').onsubmit=e=>{e.preventDefault();const n=$('#pName').value.trim();if(!n)return;S.people.push({id:Date.now().toString(36),name:n,rel:$('#pRel').value.trim(),phone:$('#pPhone').value.trim()});$('#addP').reset();save();all()};
+
+function renderDuas(){
+ const r=R(cur);
+ $('#duaList').innerHTML=`<div class="card" style="background:var(--deep);color:#fff;border:0"><div class="lbl" style="color:var(--gold)">المناسبات</div><div class="row" style="margin-top:10px">${Object.entries(SPEC).map(([k,s])=>`<button class="btn gold" data-sp="${k}">${s.t.replace('أعمال ','')}</button>`).join('')}<button class="btn gold" data-go="nisf">ليلة النصف</button></div></div>
+ <h3 style="font-size:calc(20px*var(--fs));margin-top:22px">الأدعية اليومية</h3>
+ ${DEEDS.filter(d=>d.k==='read').map(d=>`<details class="card"><summary style="cursor:pointer;min-height:32px"><b style="font-size:calc(17px*var(--fs))">${d.t}</b> ${r[d.id]?'<span style="color:var(--leaf)">✓</span>':''}<br><span class="mute" style="font-size:calc(14px*var(--fs))">${d.s}</span></summary><div class="dua" style="margin-top:10px">${para(d.body)}</div><button class="btn" data-rd="${d.id}" style="margin-top:12px">${r[d.id]?'تم اليوم ✓':(d.btn||'قرأته')}</button></details>`).join('')}
+ <h3 style="font-size:calc(20px*var(--fs));margin-top:22px">الأذكار بالعدّاد</h3>
+ ${DEEDS.filter(d=>d.k==='count').map(d=>`<div class="card"><div class="lbl">${d.t} · ${ar(tgt(d))}</div><div class="dua" style="font-size:calc(19px*var(--fs));white-space:pre-line">${esc(d.body||d.s)}</div><button class="btn ghost" data-ct="${d.id}" style="margin-top:8px">العدّاد · ${ar(r[d.id]||0)}</button></div>`).join('')}
+ <h3 style="font-size:calc(20px*var(--fs));margin-top:22px">زاد</h3>
+ ${QUOTES.map(q=>`<div class="card"><div class="dua" style="font-size:calc(18px*var(--fs))">${q[0]}</div><div class="src">${q[1]}</div></div>`).join('')}`;
+ $('#duaList').onclick=e=>{const a=e.target.closest('[data-rd]'),c=e.target.closest('[data-ct]');if(a){R(cur)[a.dataset.rd]=true;vib();save();all()}if(c)counter(DEEDS.find(d=>d.id===c.dataset.ct))};
+}
+
+const sheet=$('#sheet'),pane=$('#pane');
+const open=h=>{pane.innerHTML=h;sheet.classList.add('on')};
+const close=()=>{sheet.classList.remove('on');all()};
+sheet.onclick=e=>{if(e.target===sheet)close()};
+function counter(d){
+ const r=R(cur),n=tgt(d);
+ open(`<h3>${d.t}</h3><p class="mute" style="margin:4px 0 0">${d.month?`<span id="mon">${sub(d)}</span><br>على الصلوات الخمس: ${ar(Math.ceil(n/5))} بعد كل صلاة`:`${d.s} · الهدف ${ar(n)}`}</p><button class="tap" id="tap"><span><span id="cnt">${ar(r[d.id]||0)}</span><small>${d.month?'اضغط مع كل مرة':'اضغط مع كل ذكر'}</small></span></button>${d.month||d.big?`<div class="row" style="justify-content:center;margin-bottom:10px">${[10,50,100].map(x=>`<button class="btn" data-add="${x}">+${ar(x)}</button>`).join('')}</div>`:''}<div class="row" style="justify-content:center"><button class="btn ghost" id="minus">تراجع ١</button><button class="btn ghost" id="zero">تصفير</button><button class="btn" id="cls">تم</button></div>`);
+ const up=()=>{$('#cnt').textContent=ar(r[d.id]||0);if(d.month)$('#mon').textContent=sub(d);save()};
+ pane.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{r[d.id]=(r[d.id]||0)+ +b.dataset.add;vib();up()});
+ $('#tap').onclick=()=>{r[d.id]=(r[d.id]||0)+1;vib();if(r[d.id]===n)try{navigator.vibrate&&navigator.vibrate([40,60,40])}catch(e){};up()};
+ $('#minus').onclick=()=>{r[d.id]=Math.max(0,(r[d.id]||0)-1);up()};
+ $('#zero').onclick=()=>{r[d.id]=0;up()};
+ $('#cls').onclick=close;
+}
+const para=s=>esc(s).replace(/\n/g,'<br><br>');
+function readSheet(d){
+ open(`<h3>${d.t}</h3><div class="dua" style="margin-top:10px">${para(d.body)}</div><div class="row" style="margin-top:14px"><button class="btn" id="dm">${d.btn||'قرأته'}</button><button class="btn ghost" id="cls">إغلاق</button></div>`);
+ $('#dm').onclick=()=>{R(cur)[d.id]=true;vib();save();close()};$('#cls').onclick=close;
+}
+function specSheet(k){
+ const s=SPEC[k];
+ open(`<h3>${s.t}</h3><div style="margin-top:10px;font-size:calc(17px*var(--fs));line-height:1.9">${para(s.b)}</div>${(s.more||[]).filter(m=>m[1]).map(m=>`<details class="card" style="padding:12px 14px"><summary style="font-weight:700;cursor:pointer;min-height:32px">${esc(m[0])}</summary><div class="dua" style="font-size:calc(18px*var(--fs))">${para(m[1])}</div></details>`).join('')}<p class="src">المصدر: ${s.src}</p><button class="btn ghost" id="cls" style="margin-top:10px">إغلاق</button>`);
+ $('#cls').onclick=close;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(b)specSheet(b.dataset.sp);const g=e.target.closest('[data-go]');if(g){if(g.dataset.go==='nisf')nisfSheet();else{close();go(g.dataset.go)}}const q=e.target.closest('[data-tb]');if(q)tabrik(+q.dataset.tb);const z=e.target.closest('[data-zi]');if(z)ziSheet(z.dataset.zi)});
+function note(d){
+ const r=R(cur);
+ open(`<h3>${d.t}</h3><p class="mute" style="margin:4px 0 10px">سطر واحد يكفي. ماذا أحسنتُ؟ وماذا أُصلح غدًا؟</p><textarea id="nt" rows="4">${esc(r[d.id]||'')}</textarea><div class="row" style="margin-top:12px"><button class="btn" id="ns">احفظ</button><button class="btn ghost" id="cls">إغلاق</button></div>`);
+ $('#ns').onclick=()=>{r[d.id]=$('#nt').value;save();close()};$('#cls').onclick=close;
+}
+$('#gear').onclick=()=>{
+ const seg=(a,o)=>`<div class="seg" data-seg="${a}">${o.map(([x,t,z])=>`<button type="button" data-val="${x}" aria-pressed="${DISP.v[a]===x}"${z?` style="font-size:${z}px"`:''}>${t}</button>`).join('')}</div>`;
+ open(`<h3>الإعدادات</h3>
+ <p class="lbl" style="margin:14px 0 0">حجم الخط</p>${seg('fs',[['1','عادي',15],['2','كبير',18],['3','كبير جدًا',21]])}
+ <p class="lbl" style="margin:14px 0 0">ألوان التطبيق</p>${seg('th',[['light','فاتح'],['dark','داكن'],['auto','حسب الجهاز']])}
+ <p class="mute" style="font-size:calc(13px*var(--fs));margin:8px 0 14px">يتغيّر المظهر فورًا ويُحفظ تلقائيًا.</p>
+ <div class="tog"><span>أول يوم في شعبان</span><input type="date" id="sd" value="${esc(S.start)}" style="width:auto"></div>
+ <p class="lbl" style="margin:16px 0 4px">أعمالي في شعبان</p>
+ ${DEEDS.map(d=>`<label class="tog"><span>${d.t}${d.month?' (مجموع الشهر)':''}</span><span class="row">${d.k==='count'?`<input type="number" min="1" data-n="${d.id}" value="${total(d)}" aria-label="عدد ${d.t}">`:''}<input type="checkbox" data-o="${d.id}" ${on().includes(d)?'checked':''}></span></label>`).join('')}
+ <div class="row" style="margin-top:16px"><button class="btn" id="ss">حفظ</button><button class="btn ghost" id="rs">مسح كل البيانات</button></div>
+ <p class="mute" style="font-size:calc(13px*var(--fs));margin-top:12px">بياناتك محفوظة على هذا الجهاز فقط.</p>
+ <a href="../athar/" style="display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:18px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--sage);border-top:3px solid var(--gold);color:var(--mute);text-align:center;text-decoration:none;font-size:calc(14px*var(--fs));line-height:1.7"><span>من إنتاج <b style="font-family:'Reem Kufi';font-size:calc(17px*var(--fs));color:var(--ink)">مجموعات أثر</b></span><span style="color:var(--ink);font-weight:600">تواصل معنا وبقية تطبيقاتنا <span style="color:var(--gold)">&rsaquo;</span></span></a>`);
+ pane.querySelectorAll('[data-seg] button').forEach(b=>b.onclick=()=>{DISP.set(b.parentNode.dataset.seg,b.dataset.val);b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+ $('#ss').onclick=()=>{S.start=$('#sd').value||S.start;pane.querySelectorAll('[data-o]').forEach(c=>S.on[c.dataset.o]=c.checked);pane.querySelectorAll('[data-n]').forEach(c=>S.tg[c.dataset.n]=Math.max(1,+c.value||1));save();location.reload()};
+ $('#rs').onclick=e=>{if(e.target.dataset.c){try{localStorage.removeItem(KEY)}catch(x){}location.reload()}else{e.target.dataset.c=1;e.target.textContent='اضغط مرة ثانية للتأكيد'}};
+};
+
+function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));window.scrollTo(0,v==='today'?0:$('.hero').offsetHeight-8);all()}
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)};
+function all(){renderHero();renderToday();renderGarden();renderMilad();renderWasl();renderDuas()}
+all();
+// عند الرجوع للتطبيق: يوم جديد، أو دخلت ليلة مولد
+let wasM=occ();
+const day0=+today0();
+const fresh=()=>{if(document.hidden||sheet.classList.contains('on')||$('#niyIn').value.trim()!==(S.niy[cur+1]||'')||($('#ahdIn')&&$('#ahdIn').value.trim()!==(S.ahd||'')))return;if(+today0()!==day0)return location.reload();if(occ()!==wasM){wasM=occ();tpl=0;all()}};
+document.addEventListener('visibilitychange',fresh);setInterval(fresh,60000);
+if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(()=>{})}catch(e){}}
+}
+</script>
+</body>
+</html>
