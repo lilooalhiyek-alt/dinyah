@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>الخيط الأبيض</title>
+<meta name="description" content="خمسة مواقف من يومٍ عادي تنسج بساطًا، وخيطٌ واحد يُشدّ بفعلٍ حقيقي هديةً لمولد صاحب الزمان (عج).">
+<meta name="theme-color" content="#0b1a19">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="الخيط الأبيض">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_SA">
+<meta property="og:title" content="الخيط الأبيض">
+<meta property="og:description" content="هديةُ المولد بساطٌ يُنسج من يومٍ عادي. خمسة مواقف، والمفاجأة في آخرها.">
+<meta property="og:url" content="https://lilooalhiyek-alt.github.io/dinyah/khayt/">
+<meta property="og:image" content="https://lilooalhiyek-alt.github.io/dinyah/khayt/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* ليلٌ أخضر كبقية التطبيقات، والبساط هو العنصر الحيّ الوحيد. العاجيّ لون الخيط، فهو لون الزر الرئيس. */
+:root{
+  color-scheme:dark;
+  --night:#0b1a19;--well:#10302c;--ivory:#f4eee3;--ink:#12211f;--gold:#e0a93f;--glow:#f3dca8;--mist:#a9bdb6;--line:#2b4742;
+  --display:"Reem Kufi","IBM Plex Sans Arabic",system-ui,sans-serif;
+  --body:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;
+  --quote:"Amiri","Traditional Arabic","Times New Roman",serif;
+  --fs:1;
+}
+:root[data-fs="2"]{--fs:1.16}:root[data-fs="3"]{--fs:1.32}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--night)}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--night);color:#eef3ef;font:400 calc(17px*var(--fs))/1.75 var(--body);overflow-x:clip;touch-action:manipulation}
+h1,h2,p{margin:0}
+h1,h2{font-family:var(--display);line-height:1.3;text-wrap:balance}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+[hidden]{display:none!important}
+.app{max-width:460px;min-height:100vh;min-height:100dvh;margin:0 auto;padding:env(safe-area-inset-top) 20px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+
+.bar{display:flex;align-items:center;justify-content:space-between;min-height:52px}
+.bar button{min-width:44px;min-height:44px;display:flex;align-items:center;gap:6px;color:var(--mist);font-weight:500;font-size:calc(15.5px*var(--fs))}
+.bar svg{width:20px;height:20px;flex:none}
+.bar .aa{justify-content:center;font-size:20px;font-weight:600;border:1px solid var(--line);border-radius:12px}
+
+.rug{width:min(100%,360px,45vh);width:min(100%,360px,45dvh);margin:0 auto}
+.rug.tall{width:min(100%,330px,58vh);width:min(100%,330px,58dvh)}
+.rug canvas{display:block;width:100%;height:auto}
+
+.tx{padding:18px 0 16px;text-align:center}
+.tx>*+*{margin-top:8px}
+.ttl{font-size:calc(44px*var(--fs));font-weight:700;color:var(--ivory);line-height:1.2}
+.h{font-size:calc(27px*var(--fs));font-weight:500;color:var(--ivory)}
+.hs{font-family:var(--body);font-size:calc(22px*var(--fs));font-weight:600;line-height:1.6;color:var(--ivory)}
+.q{font-size:calc(20px*var(--fs));line-height:1.7;color:#fff;text-wrap:balance}
+.s{font-size:calc(15px*var(--fs));line-height:1.75;color:var(--mist)}
+.b{text-wrap:balance}.note.b{text-wrap:pretty}
+.r{font-family:var(--quote);font-size:calc(29px*var(--fs));line-height:1.85;color:var(--ivory)}
+.r.m{font-size:calc(23px*var(--fs))}
+.r i{font-style:normal;color:#5f7a73}.r i.on{color:var(--gold)}
+.num{font-family:var(--display);font-weight:700;font-size:calc(66px*var(--fs));line-height:1.1;color:var(--gold)}
+.num small{display:block;font:500 calc(18px*var(--fs))/1.6 var(--body);color:#eef3ef}
+.fade{animation:fd .35s ease both}@keyframes fd{from{opacity:0}}
+
+.op{display:flex;flex-direction:column;gap:10px}
+.btn,.opt{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;padding:10px 20px;border-radius:16px;font-size:calc(18px*var(--fs));line-height:1.45;text-align:center;text-decoration:none}
+.btn{background:var(--ivory);color:var(--ink);font-weight:600}
+.btn.sec{background:transparent;color:var(--ivory);box-shadow:inset 0 0 0 1.5px var(--line)}
+.opt{justify-content:flex-start;text-align:start;background:var(--well);box-shadow:inset 0 0 0 1px var(--line)}
+.opt:active{box-shadow:inset 0 0 0 2px var(--ivory)}
+.opt span{display:block}.opt small{display:block;font-size:calc(14.5px*var(--fs));color:var(--mist);line-height:1.6}
+.opt b{font-weight:600;color:var(--glow)}
+.ln{align-self:center;min-height:44px;padding:6px 14px;color:var(--mist);font-size:calc(16px*var(--fs));text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--line)}
+
+/* شريط البساط الكبير في البداية */
+.big{display:block;width:100%;margin-top:22px;padding-top:16px;border-top:1px solid var(--line);text-align:start}
+.big .rw{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:600}
+.big .rw span+span{color:var(--gold)}
+.big .tk{display:block;height:10px;margin-top:8px;background:#05100f;overflow:hidden}
+.big .tk i{display:block;height:100%;min-width:3px;background:linear-gradient(to left,#d68a3a,#c96846,#a34854,#683e6e,#343a70);border-inline-end:3px solid #fffdf5}
+.big .s{display:block;margin-top:8px}
+
+.ahd{font-family:var(--quote);font-size:calc(25px*var(--fs));line-height:2.15;color:var(--ivory);text-align:start}
+.ahd p+p{margin-top:16px}
+.src{list-style:none;margin:0;padding:0;text-align:start}
+.src li{padding:14px 0;border-top:1px solid var(--line)}
+.src .r{font-size:calc(21px*var(--fs));text-align:start}
+.note p+p{margin-top:10px}.note{text-align:start}
+
+.foot{margin-top:auto;padding-top:26px;text-align:center;font-size:calc(14.5px*var(--fs));color:var(--mist);line-height:2}
+.foot b{font-family:var(--display);font-size:calc(17px*var(--fs));font-weight:500;color:var(--ivory)}
+.foot button{min-height:40px;padding:0 6px;text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--line)}
+.foot a{display:block;min-height:40px;line-height:40px}
+
+.sheet{position:fixed;inset:0;z-index:5;background:#06100f;overflow-y:auto;padding:calc(18px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom))}
+.sheet .in{max-width:400px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.sheet img{display:block;width:min(100%,46vh);width:min(100%,52dvh);margin:0 auto;height:auto;aspect-ratio:4/5;background:var(--night)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <button id="back" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>رجوع</button>
+    <span></span>
+    <button id="aa" class="aa" type="button" aria-label="تكبير الخط">أ</button>
+  </header>
+  <div class="rug" id="rugbox"><canvas id="rug" role="img" aria-label="بساطٌ على النول"></canvas></div>
+  <main id="main">
+    <div class="tx" id="tx"><h1 class="ttl">الخيط الأبيض</h1><p class="q">هديةُ المولد بساطٌ يُنسج من يومٍ عادي.</p></div>
+    <div class="op" id="op"></div>
+    <div id="ex"></div>
+  </main>
+  <footer class="foot" id="foot"></footer>
+</div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="بطاقة الخيط" hidden><div class="in" id="sheetIn"></div></div>
+<noscript><p style="text-align:center;padding:20px">يحتاج «الخيط الأبيض» إلى تشغيل جافاسكربت في المتصفح.</p></noscript>
+
+<script type="application/json" id="data">
+{"places":[
+{"in":"في البيت","th":"البيت","s":[
+ {"id":"h1","s":"طلبٌ يتكرّر","v":1,"q":"طلبٌ يتكرّر للمرة الثالثة، والتعب في آخره.","o":[["أقوم له بوجهٍ طيّب",0],["أقوم له ومعه عتاب",1],["أتركه لغيري",2]],"now":"أقول كلمة شكرٍ لواحدٍ من أهل البيت.","day":"أجيب أول طلبٍ في البيت بوجهٍ طيّب."},
+ {"id":"h2","s":"خطأٌ صغير","v":2,"q":"خطأٌ من أصغر من في البيت، والوقت ضيّق.","o":[["أشرح له بهدوء",0],["أُصلحه بصمتٍ وضيق",1],["أرفع صوتي لينتبه",2]],"now":"أعتذر لمن ارتفع صوتي عليه.","day":"أخفض صوتي في موقفٍ يستدعي رفعه."},
+ {"id":"h3","s":"اتصالٌ طويل","v":1,"q":"اتصالٌ من قريبٍ يطيل الكلام، والوقت لا يتّسع.","o":[["أردّ وأُنهيه بلطف",0],["أعتذر برسالةٍ فيما بعد",1],["أتركه يرنّ",2]],"now":"أتصل بقريبٍ طال غيابي عنه.","day":"أردّ على كل اتصالٍ من رحمي."},
+ {"id":"h4","s":"جفوةٌ قديمة","v":3,"q":"جفوةٌ قديمة مع واحدٍ من الأهل، وهذه فرصةٌ للصلح.","o":[["أبدأ أنا",0],["أنتظر أن يبدأ هو",1],["الموضوع انتهى عندي",2]],"now":"أرسل سلامًا لمن بيني وبينه جفوة.","day":"أقول كلمةً تُقرّب بين اثنين."}]},
+{"in":"في القروب","th":"القروب","s":[
+ {"id":"g1","s":"خبرٌ بلا مصدر","v":3,"q":"خبرٌ مثير وصل الآن، ومصدره غير معروف.","o":[["أنتظر حتى أتأكد",0],["أرسله وأكتب: كما وصلني",1],["أرسله قبل الجميع",2]],"now":"أحذف رسالةً أرسلتُها دون تثبّت، أو أصحّحها.","day":"لا أرسل خبرًا قبل أن أعرف مصدره."},
+ {"id":"g2","s":"صورةٌ محرجة","v":2,"q":"صورةٌ محرجة لشخصٍ أعرفه تدور في القروب.","o":[["أطلب حذفها بهدوء",0],["أضحك وأسكت",1],["أرسلها لقروبٍ آخر",2]],"now":"أحذف من جوالي ما لا يرضى صاحبه ببقائه.","day":"أستر ما وصلني عن غيري."},
+ {"id":"g3","s":"ردٌّ جارح","v":2,"q":"نقاشٌ احتدّ، وعندي ردٌّ يُسكت الطرف الآخر.","o":[["أتركه وأكلّمه على انفراد",0],["أكتبه وألطّفه قليلًا",1],["أرسله كما هو",2]],"now":"أدعو بالخير لمن اختلفتُ معه.","day":"أترك ردًّا يكسب النقاش ويخسر صاحبه."},
+ {"id":"g4","s":"حديثٌ بلا مصدر","v":3,"q":"رسالةٌ دينية مؤثرة، والحديث فيها بلا مصدر.","o":[["أبحث عن مصدره أولًا",0],["أرسلها بنيّة الأجر",1],["أرسلها وأطلب نشرها",2]],"now":"أراجع مصدر آخر حديثٍ أرسلتُه.","day":"لا أنسب قولًا إلى أهل البيت (ع) دون مصدر."}]},
+{"in":"في العمل","th":"العمل","s":[
+ {"id":"w1","s":"نقصٌ لا يُرى","v":1,"q":"مهمةٌ لن ينتبه أحدٌ إلى نقصها.","o":[["أُتمّها كما يجب",0],["أُنجز الظاهر منها",1],["أتركها كما هي",2]],"now":"أُكمل أمرًا صغيرًا أجّلتُه.","day":"أُتمّ عملًا واحدًا لا يراه أحد."},
+ {"id":"w2","s":"فضلٌ لغيري","v":0,"q":"فكرةُ غيري أعجبت الجميع، وهم يظنّونها فكرتي.","o":[["أقول إنها ليست لي",0],["أبتسم وأسكت",1],["أشكرهم على الثناء",2]],"now":"أشكر من له فضلٌ في عملٍ يُنسب لي.","day":"أنسب الفضل إلى صاحبه أمام الناس."},
+ {"id":"w3","s":"من لا يعرف البداية","v":1,"q":"شخصٌ جديد لا يعرف من أين يبدأ، واليوم مزدحم.","o":[["أدلّه على أول خطوة",0],["أعده بالمساعدة لاحقًا",1],["أقول: اسأل غيري",2]],"now":"أرسل لشخصٍ ما يختصر عليه الطريق.","day":"أُعلّم شخصًا شيئًا أُتقنه."},
+ {"id":"w4","s":"وقتُ العمل","v":0,"q":"وقت العمل يمضي، والجوال في اليد.","o":[["أرجع إلى ما بيدي",0],["خمس دقائق فقط",1],["الكل يفعل هذا",2]],"now":"أُغلق إشعاراتي ساعةً وأُكمل ما بيدي.","day":"أُعطي عملي وقته كاملًا."}]},
+{"in":"في السوق","th":"السوق","s":[
+ {"id":"m1","s":"فرقُ الحساب","v":0,"q":"خطأٌ في الحساب، والفرق في صالحي.","o":[["أُعيد الفرق",0],["أسكت إن كان قليلًا",1],["أعدّه رزقًا",2]],"now":"أسدّد مبلغًا صغيرًا في ذمّتي.","day":"أُعيد حقًّا صغيرًا إلى صاحبه."},
+ {"id":"m2","s":"عاملٌ مرهق","v":2,"q":"عاملٌ مرهق أخطأ في الطلب.","o":[["أنبّهه بلطف",0],["آخذه وأتذمّر",1],["أطلب مديره",2]],"now":"أكتب تقييمًا طيّبًا لمن أحسن خدمتي.","day":"أشكر عاملًا باسمه."},
+ {"id":"m3","s":"تخفيضٌ كبير","v":0,"q":"غرضٌ لا حاجة لي به، لكنّ تخفيضه كبير.","o":[["أتركه، وأتصدّق بالقليل",0],["آخذه، فقد أحتاجه",1],["آخذ منه اثنين",2]],"now":"أتصدّق بالقليل عن صاحب الزمان (عج).","day":"أُخرج من بيتي شيئًا ينفع غيري."},
+ {"id":"m4","s":"دورٌ طويل","v":0,"q":"دورٌ طويل، وفرصةٌ للتقدّم دون أن ينتبه أحد.","o":[["أنتظر دوري",0],["أتقدّم إن كنتُ على عجل",1],["أتقدّم",2]],"now":"أستسمح من تجاوزتُ حقّه.","day":"أُقدّم غيري عليّ في دورٍ أو مقعد."}]},
+{"in":"في المجلس","th":"المجلس","s":[
+ {"id":"j1","s":"سيرةُ غائب","v":2,"q":"انفتحت سيرةُ شخصٍ غائب.","o":[["أُغيّر الحديث",0],["أسمع ولا أشارك",1],["أُضيف ما عندي",2]],"now":"أدعو لمن ذكرتُه في غيابه.","day":"أُغيّر الحديث إذا ذُكر غائب."},
+ {"id":"j2","s":"وجهٌ جديد","v":1,"q":"وجهٌ جديد لا يعرف أحدًا، في طرف المجلس.","o":[["أقترب وأبدأ السلام",0],["أبتسم من مكاني",1],["أنشغل بمن أعرف",2]],"now":"أسأل عن شخصٍ لا يسأل عنه أحد.","day":"أُؤنس من يجلس وحده."},
+ {"id":"j3","s":"سؤالٌ بلا جواب","v":3,"q":"سؤالٌ وصل إليّ، ولا أعرف جوابه تمامًا.","o":[["أقول: لا أعلم",0],["أجيب بما أظن",1],["أجيب بثقة",2]],"now":"أتعلّم مسألةً واحدة من مصدرها.","day":"أقول «لا أعلم» حين لا أعلم."},
+ {"id":"j4","s":"نصيحةٌ أمام الناس","v":3,"q":"نصيحةٌ صحيحة، لكنها ستُحرج صاحبها أمام الناس.","o":[["أقولها له على انفراد",0],["ألمّح بها أمامهم",1],["أقولها، والحق يُقال",2]],"now":"أرسل نصيحتي لصاحبها وحده، بكلمةٍ طيّبة.","day":"أنصح على انفراد."}]}],
+"virtues":[["ورع","بِوَرَعٍ","أترك ما فيه شبهة"],["اجتهاد","وَاجْتِهَادٍ","أبذل وأُتقن"],["عفّة","وَعِفَّةٍ","أحفظ لساني وعيني وسرّ غيري"],["سداد","وَسَدَادٍ","أتثبّت فأُصيب"]],
+"ahd":["اللَّهُمَّ رَبَّ النُّورِ الْعَظِيمِ، وَرَبَّ الْكُرْسِيِّ الرَّفِيعِ، وَرَبَّ الْبَحْرِ الْمَسْجُورِ، وَمُنْزِلَ التَّوْرَاةِ وَالْإِنْجِيلِ وَالزَّبُورِ، وَرَبَّ الظِّلِّ وَالْحَرُورِ، وَمُنْزِلَ الْقُرْآنِ الْعَظِيمِ، وَرَبَّ الْمَلَائِكَةِ الْمُقَرَّبِينَ، وَالْأَنْبِيَاءِ وَالْمُرْسَلِينَ.",
+"اللَّهُمَّ إِنِّي أَسْأَلُكَ بِوَجْهِكَ الْكَرِيمِ، وَبِنُورِ وَجْهِكَ الْمُنِيرِ، وَمُلْكِكَ الْقَدِيمِ، يَا حَيُّ يَا قَيُّومُ، أَسْأَلُكَ بِاسْمِكَ الَّذِي أَشْرَقَتْ بِهِ السَّمَاوَاتُ وَالْأَرَضُونَ، وَبِاسْمِكَ الَّذِي يَصْلَحُ بِهِ الْأَوَّلُونَ وَالْآخِرُونَ، يَا حَيًّا قَبْلَ كُلِّ حَيٍّ، وَيَا حَيًّا بَعْدَ كُلِّ حَيٍّ، وَيَا حَيًّا حِينَ لَا حَيَّ، يَا مُحْيِيَ الْمَوْتَى، وَمُمِيتَ الْأَحْيَاءِ، يَا حَيُّ لَا إِلَهَ إِلَّا أَنْتَ.",
+"اللَّهُمَّ بَلِّغْ مَوْلَانَا الْإِمَامَ الْهَادِيَ الْمَهْدِيَّ الْقَائِمَ بِأَمْرِكَ، صَلَوَاتُ اللهِ عَلَيْهِ وَعَلَى آبَائِهِ الطَّاهِرِينَ، عَنْ جَمِيعِ الْمُؤْمِنِينَ وَالْمُؤْمِنَاتِ، فِي مَشَارِقِ الْأَرْضِ وَمَغَارِبِهَا، سَهْلِهَا وَجَبَلِهَا، وَبَرِّهَا وَبَحْرِهَا، وَعَنِّي وَعَنْ وَالِدَيَّ، مِنَ الصَّلَوَاتِ زِنَةَ عَرْشِ اللهِ، وَمِدَادَ كَلِمَاتِهِ، وَمَا أَحْصَاهُ عِلْمُهُ، وَأَحَاطَ بِهِ كِتَابُهُ.",
+"اللَّهُمَّ إِنِّي أُجَدِّدُ لَهُ فِي صَبِيحَةِ يَوْمِي هَذَا، وَمَا عِشْتُ مِنْ أَيَّامِي، عَهْدًا وَعَقْدًا وَبَيْعَةً لَهُ فِي عُنُقِي، لَا أَحُولُ عَنْهَا، وَلَا أَزُولُ أَبَدًا.",
+"اللَّهُمَّ اجْعَلْنِي مِنْ أَنْصَارِهِ وَأَعْوَانِهِ، وَالذَّابِّينَ عَنْهُ، وَالْمُسَارِعِينَ إِلَيْهِ فِي قَضَاءِ حَوَائِجِهِ، وَالْمُمْتَثِلِينَ لِأَوَامِرِهِ، وَالْمُحَامِينَ عَنْهُ، وَالسَّابِقِينَ إِلَى إِرَادَتِهِ، وَالْمُسْتَشْهَدِينَ بَيْنَ يَدَيْهِ.",
+"اللَّهُمَّ إِنْ حَالَ بَيْنِي وَبَيْنَهُ الْمَوْتُ الَّذِي جَعَلْتَهُ عَلَى عِبَادِكَ حَتْمًا مَقْضِيًّا، فَأَخْرِجْنِي مِنْ قَبْرِي مُؤْتَزِرًا كَفَنِي، شَاهِرًا سَيْفِي، مُجَرِّدًا قَنَاتِي، مُلَبِّيًا دَعْوَةَ الدَّاعِي، فِي الْحَاضِرِ وَالْبَادِي.",
+"اللَّهُمَّ أَرِنِي الطَّلْعَةَ الرَّشِيدَةَ، وَالْغُرَّةَ الْحَمِيدَةَ، وَاكْحُلْ نَاظِرِي بِنَظْرَةٍ مِنِّي إِلَيْهِ، وَعَجِّلْ فَرَجَهُ، وَسَهِّلْ مَخْرَجَهُ، وَأَوْسِعْ مَنْهَجَهُ، وَاسْلُكْ بِي مَحَجَّتَهُ، وَأَنْفِذْ أَمْرَهُ، وَاشْدُدْ أَزْرَهُ، وَاعْمُرِ اللَّهُمَّ بِهِ بِلَادَكَ، وَأَحْيِ بِهِ عِبَادَكَ، فَإِنَّكَ قُلْتَ وَقَوْلُكَ الْحَقُّ: ﴿ظَهَرَ الْفَسَادُ فِي الْبَرِّ وَالْبَحْرِ بِمَا كَسَبَتْ أَيْدِي النَّاسِ﴾.",
+"فَأَظْهِرِ اللَّهُمَّ لَنَا وَلِيَّكَ، وَابْنَ بِنْتِ نَبِيِّكَ، الْمُسَمَّى بِاسْمِ رَسُولِكَ، حَتَّى لَا يَظْفَرَ بِشَيْءٍ مِنَ الْبَاطِلِ إِلَّا مَزَّقَهُ، وَيُحِقَّ الْحَقَّ وَيُحَقِّقَهُ. وَاجْعَلْهُ اللَّهُمَّ مَفْزَعًا لِمَظْلُومِ عِبَادِكَ، وَنَاصِرًا لِمَنْ لَا يَجِدُ لَهُ نَاصِرًا غَيْرَكَ، وَمُجَدِّدًا لِمَا عُطِّلَ مِنْ أَحْكَامِ كِتَابِكَ، وَمُشَيِّدًا لِمَا وَرَدَ مِنْ أَعْلَامِ دِينِكَ، وَسُنَنِ نَبِيِّكَ صَلَّى اللهُ عَلَيْهِ وَآلِهِ، وَاجْعَلْهُ اللَّهُمَّ مِمَّنْ حَصَّنْتَهُ مِنْ بَأْسِ الْمُعْتَدِينَ.",
+"اللَّهُمَّ وَسُرَّ نَبِيَّكَ مُحَمَّدًا صَلَّى اللهُ عَلَيْهِ وَآلِهِ بِرُؤْيَتِهِ، وَمَنْ تَبِعَهُ عَلَى دَعْوَتِهِ، وَارْحَمِ اسْتِكَانَتَنَا بَعْدَهُ. اللَّهُمَّ اكْشِفْ هَذِهِ الْغُمَّةَ عَنْ هَذِهِ الْأُمَّةِ بِحُضُورِهِ، وَعَجِّلْ لَنَا ظُهُورَهُ، إِنَّهُمْ يَرَوْنَهُ بَعِيدًا، وَنَرَاهُ قَرِيبًا، بِرَحْمَتِكَ يَا أَرْحَمَ الرَّاحِمِينَ."]
+}
+</script>
+<script src="rug.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
